@@ -135,6 +135,7 @@ class HopeHunterMonitorService : Service() {
                         )
                     }
                     val paperSnapshot = HopePaperTradingEngine.processScan(this@HopeHunterMonitorService, scoredSignals)
+                    notifyPaperTradingUpdate(paperSnapshot)
                     val automaticExecution = runCatching {
                         XtLiveTradingEngine.processScan(this@HopeHunterMonitorService, scoredSignals)
                     }.onFailure { autoError ->
@@ -289,6 +290,39 @@ class HopeHunterMonitorService : Service() {
                 " تلاش، اسکن XT برقرار نشد؛ سرویس زنده می‌ماند و چرخه بعدی دوباره تلاش می‌کند.",
             lastError
         )
+    }
+
+    private fun notifyPaperTradingUpdate(snapshot: HopePaperTradingEngine.Snapshot) {
+        val prefs = getSharedPreferences("hope_paper_notifications", Context.MODE_PRIVATE)
+        val positionsKey = snapshot.positions.sortedBy { it.symbol }
+            .joinToString(",") { "${it.symbol}:${it.side}:${it.openedAt}" }
+        val fingerprint = listOf(
+            snapshot.lastAction, snapshot.closedTrades.toString(), positionsKey,
+            String.format(java.util.Locale.US, "%.6f", snapshot.equity)
+        ).joinToString("|")
+        val previous = prefs.getString("last_event_fingerprint", null)
+        if (fingerprint == previous) return
+        val action = snapshot.lastAction
+        if (!action.contains("ورود شبیه‌سازی‌شده") && !action.contains("خروج:")) {
+            prefs.edit().putString("last_event_fingerprint", fingerprint).apply()
+            return
+        }
+        val details = action + " • موجودی: " +
+            String.format(java.util.Locale.US, "%.2f", snapshot.equity) +
+            " USDT • سود/زیان بسته: " +
+            String.format(java.util.Locale.US, "%+.3f", snapshot.realizedPnl) +
+            " • معاملات بسته: " + snapshot.closedTrades
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, signalChannelId) else Notification.Builder(this)
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle("TENAXIS • معامله آزمایشی ۱۰ دلاری")
+            .setContentText(action)
+            .setStyle(Notification.BigTextStyle().bigText(details + " • PAPER ONLY؛ هیچ سفارش واقعی ارسال نشده است."))
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(4801, notification)
+        prefs.edit().putString("last_event_fingerprint", fingerprint).apply()
     }
 
     private fun notifyNewPublishedSignals(signals: List<MarketSignal>) {
