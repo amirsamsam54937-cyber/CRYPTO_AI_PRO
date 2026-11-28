@@ -130,7 +130,11 @@ internal object WolfChartLearningMemory {
         val cursorKey = "cursor_" + lesson.symbol.replace(Regex("[^A-Za-z0-9_]"), "_") + "_" + lesson.timeframe
         if (prefs.getLong(cursorKey, Long.MIN_VALUE) >= lesson.candleCloseTime) return
         val rows = runCatching { JSONArray(prefs.getString(LESSONS, "[]")) }.getOrElse { JSONArray() }
-        rows.put(lesson.toJson())
+        val lessonJson = lesson.toJson()
+        ZoroPermanentKnowledgeLibrary.append(
+            context, "chart-lesson-" + lesson.id, "chart_lesson", lessonJson, lesson.createdAt
+        )
+        rows.put(lessonJson)
         prefs.edit().putLong(cursorKey, lesson.candleCloseTime).apply()
         trim(rows)
         prefs.edit().putString(LESSONS, rows.toString()).apply()
@@ -140,7 +144,15 @@ internal object WolfChartLearningMemory {
         require(outcome.netReturnPct.isFinite() && outcome.feesPct.isFinite())
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val rows = runCatching { JSONArray(prefs.getString(OUTCOMES, "[]")) }.getOrElse { JSONArray() }
-        rows.put(outcome.toJson())
+        val outcomeJson = outcome.toJson()
+        ZoroPermanentKnowledgeLibrary.append(
+            context,
+            "chart-outcome-" + outcome.lessonId + "-" + outcome.resolvedAt,
+            "chart_outcome",
+            outcomeJson,
+            outcome.resolvedAt
+        )
+        rows.put(outcomeJson)
         trim(rows)
         prefs.edit().putString(OUTCOMES, rows.toString()).apply()
     }
