@@ -152,6 +152,31 @@ class HopeHunterMonitorService : Service() {
                     val learningStats = WolfLearningMemory.processScan(this@HopeHunterMonitorService, scoredSignals, outcomeSnapshot.records)
                     HopeLivingBrain.runCycle(this@HopeHunterMonitorService, scoredSignals, learningStats, outcomeSnapshot.records)
                     runCatching {
+                        // Six-hour autonomous tournament; paper-only promotion, never live execution.
+                        val optimization = ZoroAutonomousOptimizer.maybeRun(
+                            this@HopeHunterMonitorService, scoredSignals
+                        )
+                        if (!optimization.skipped) {
+                            ZoroDiagnostics.record(
+                                this@HopeHunterMonitorService,
+                                "آزمایشگاه خودکار استراتژی",
+                                "INFO",
+                                "tournament=" + optimization.evaluatedStrategies +
+                                    "; eligible=" + optimization.eligibleStrategies +
+                                    "; trades=" + optimization.tradeCount +
+                                    "; paperChampion=" + (optimization.champion ?: "none") +
+                                    "; liveExecution=false"
+                            )
+                        }
+                    }.onFailure { optimizerError ->
+                        ZoroDiagnostics.record(
+                            this@HopeHunterMonitorService,
+                            "آزمایشگاه خودکار استراتژی",
+                            "WARN",
+                            optimizerError.message ?: optimizerError.javaClass.simpleName
+                        )
+                    }
+                    runCatching {
                         val mind = NexusAutonomousMind.reflect(
                             this@HopeHunterMonitorService, scoredSignals, outcomeSnapshot.records
                         )
