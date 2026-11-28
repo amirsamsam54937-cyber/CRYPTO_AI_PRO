@@ -14,12 +14,15 @@ internal object ZoroStrategyLab {
         /** One-way expected slippage in percent of notional. */
         val slippagePerSidePct: Double,
         /** Total funding cost in percent of notional for the complete holding period. */
-        val fundingPctPerRoundTrip: Double = 0.0
+        val fundingPctPerRoundTrip: Double = 0.0,
+        /** Funding reserve charged per 8-hour interval; when set, duration drives the cost. */
+        val fundingPctPer8h: Double? = null
     ) {
         init {
             require(feePerSidePct.isFinite() && feePerSidePct >= 0.0)
             require(slippagePerSidePct.isFinite() && slippagePerSidePct >= 0.0)
             require(fundingPctPerRoundTrip.isFinite() && fundingPctPerRoundTrip >= 0.0)
+            require(fundingPctPer8h == null || (fundingPctPer8h.isFinite() && fundingPctPer8h >= 0.0))
         }
 
         val roundTripCostPct: Double
@@ -74,7 +77,15 @@ internal object ZoroStrategyLab {
         require(trades.all { it.explicitCostPct == null ||
             (it.explicitCostPct.isFinite() && it.explicitCostPct >= 0.0) })
         return trades.sortedBy { it.closedAt }.map {
-            val cost = it.explicitCostPct ?: costs.roundTripCostPct
+            val durationHours = (it.closedAt - it.openedAt).coerceAtLeast(0L) / 3_600_000.0
+            val fundingCost = costs.fundingPctPer8h?.let { ratePer8h ->
+                ratePer8h * (durationHours / 8.0)
+            } ?: costs.fundingPctPerRoundTrip
+            val cost = it.explicitCostPct ?: (
+                costs.feePerSidePct * 2.0 +
+                    costs.slippagePerSidePct * 2.0 +
+                    fundingCost
+                )
             TradeResult(it.strategyId, it.openedAt, it.closedAt, it.grossReturnPct, cost,
                 it.grossReturnPct - cost)
         }
