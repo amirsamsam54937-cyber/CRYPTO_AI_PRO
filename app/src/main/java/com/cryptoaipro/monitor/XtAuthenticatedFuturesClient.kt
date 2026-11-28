@@ -361,6 +361,14 @@ internal class XtAuthenticatedFuturesClient(
     )
 
     suspend fun accountSnapshot(): AccountSnapshot {
+        // First authenticate against XT's documented, read-only Futures endpoint.
+        // This isolates signature/key/header problems from account-info permissions or schema.
+        // XT's official signature guide uses this exact endpoint and the "coin" query parameter.
+        request(
+            "GET",
+            "/future/user/v1/balance/detail",
+            query = mapOf("coin" to "usdt")
+        )
         val account = request("GET", "/future/user/v1/account/info").optJSONObject("result")
             ?: throw IllegalStateException("پاسخ اطلاعات حساب XT ناقص است.")
         // XT requires the accountId returned by /account/info as queryAccountId.
