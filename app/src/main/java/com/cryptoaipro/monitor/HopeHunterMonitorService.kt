@@ -37,6 +37,22 @@ class HopeHunterMonitorService : Service() {
         super.onCreate()
         voiceAnnouncer = NexusVoiceAnnouncer(this)
         createChannel()
+        runCatching {
+            val added = ZoroTradingCurriculum.seed(this)
+            ZoroDiagnostics.record(
+                this,
+                "کتابخانه دانش معامله‌گری",
+                "INFO",
+                "curriculumModules=12; newlyArchived=$added; persistentLocalLibrary=true; sourceReviewRequired=true"
+            )
+        }.onFailure { curriculumError ->
+            ZoroDiagnostics.record(
+                this,
+                "کتابخانه دانش معامله‌گری",
+                "WARN",
+                curriculumError.message ?: curriculumError.javaClass.simpleName
+            )
+        }
         startForeground(notificationId, notification("در حال آماده‌سازی موتور تحلیل بازار TENAXIS"))
     }
 
