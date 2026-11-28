@@ -28,9 +28,13 @@ internal object ZoroStrategyReplayEngine {
     private data class ReplayTrade(val trade: ZoroStrategyLab.ClosedTrade, val exitIndex: Int)
 
     private val costs = ZoroStrategyLab.CostModel(
-        feePerSidePct = 0.06,
-        slippagePerSidePct = 0.02,
-        fundingPctPerRoundTrip = 0.01
+        feePerSidePct = XtExecutionCostModel.DEFAULT_PAPER_TAKER_FEE * 100.0,
+        // Historical replay lacks order-book depth, so use a conservative 0.05% per-side
+        // floor rather than the old optimistic 0.02% assumption.
+        slippagePerSidePct = 0.05,
+        // Match paper mode's 0.01% / 8h funding reserve and charge by actual trade duration.
+        fundingPctPerRoundTrip = 0.0,
+        fundingPctPer8h = XtExecutionCostModel.DEFAULT_FUNDING_RESERVE_PER_8H * 100.0
     )
 
     suspend fun run(context: Context, symbols: List<String>): Snapshot = withContext(Dispatchers.IO) {
