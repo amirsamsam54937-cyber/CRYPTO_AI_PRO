@@ -156,13 +156,17 @@ internal object ZoroStrategyLab {
         }
     }
 
-    /** Conservative ranking: out-of-sample expectancy and drawdown dominate win rate. */
+    /**
+     * Candidate selection uses TRAIN data only. The final chronological 30% is a blind
+     * promotion gate and must never rank candidates; otherwise a large parameter tournament
+     * would overfit its own holdout through repeated comparisons.
+     */
     fun rank(walkForward: WalkForward): Double {
-        val test = walkForward.test
-        if (test.tradeCount == 0) return Double.NEGATIVE_INFINITY
-        val pf = if (test.profitFactor.isFinite()) test.profitFactor.coerceAtMost(3.0) else 3.0
-        val score = test.expectancyPct * 12.0 + (pf - 1.0) * 8.0 -
-            test.maxDrawdownPct * 0.8 + (test.winRatePct - 50.0) * 0.05
+        val train = walkForward.train
+        if (train.tradeCount == 0) return Double.NEGATIVE_INFINITY
+        val pf = if (train.profitFactor.isFinite()) train.profitFactor.coerceAtMost(3.0) else 3.0
+        val score = train.expectancyPct * 12.0 + (pf - 1.0) * 8.0 -
+            train.maxDrawdownPct * 0.8 + (train.winRatePct - 50.0) * 0.05
         return if (walkForward.eligibleForPaperForwardTest) score else score - 1000.0
     }
 
