@@ -97,6 +97,20 @@ class DynamicTradingPolicyTest {
         assertNull(DynamicTradingPolicy.evaluate(strongLong().copy(peakDrawdownPercent = Double.NaN), 1_000.0, 900.0, 100.0, 98.0))
     }
 
+    @Test fun profitLockLadderSecuresMoreAsRewardMultipleGrows() {
+        val twoR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 104.0, 98.0, 2.0, 0.2)
+        val threeR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 106.0, 98.0, 2.0, 0.2)
+        val fourR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 108.0, 98.0, 2.0, 0.2)
+        assertTrue(twoR >= 101.0)
+        assertTrue(threeR >= 102.5)
+        assertTrue(fourR >= 104.0)
+
+        val shortTwoR = DynamicTradingPolicy.trailStop("SHORT_BIAS", 100.0, 96.0, 102.0, 2.0, 0.2)
+        val shortThreeR = DynamicTradingPolicy.trailStop("SHORT_BIAS", 100.0, 94.0, 102.0, 2.0, 0.2)
+        assertTrue(shortTwoR <= 99.0)
+        assertTrue(shortThreeR <= 97.5)
+    }
+
     @Test fun trailingStopOnlyTightensAndWaitsForOneR() {
         val unchanged = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 100.5, 98.0, 2.0, 1.0)
         assertEquals(98.0, unchanged, 1e-12)
