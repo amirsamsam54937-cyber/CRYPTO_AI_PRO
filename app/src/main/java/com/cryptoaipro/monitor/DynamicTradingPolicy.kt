@@ -156,6 +156,21 @@ internal object DynamicTradingPolicy {
         val breakEven = if (isLong) entry * (1.0 + roundTripCostFraction)
             else entry * (1.0 - roundTripCostFraction)
         var candidate = breakEven
+
+        // Profit lock ladder: once a move earns 2R, progressively secure a portion
+        // of the open gain. The stop can only tighten; leverage never changes this rule.
+        val lockedR = when {
+            rMultiple >= 4.0 -> 2.0
+            rMultiple >= 3.0 -> 1.25
+            rMultiple >= 2.0 -> 0.5
+            else -> 0.0
+        }
+        if (lockedR > 0.0) {
+            val lockedPrice = if (isLong) entry + lockedR * initialRiskDistance
+                else entry - lockedR * initialRiskDistance
+            candidate = if (isLong) maxOf(candidate, lockedPrice) else minOf(candidate, lockedPrice)
+        }
+
         if (rMultiple >= 1.5) {
             val atrTrail = if (isLong) currentMark - 1.2 * atr else currentMark + 1.2 * atr
             candidate = if (isLong) maxOf(candidate, atrTrail) else minOf(candidate, atrTrail)
