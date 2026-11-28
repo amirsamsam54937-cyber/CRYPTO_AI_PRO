@@ -70,16 +70,30 @@ internal object ZoroStrategyReplayEngine {
     }
 
     private fun replaySymbol(symbol: String, candles: List<DoubleArray>): Map<String, List<ZoroStrategyLab.ClosedTrade>> {
-        val ids = listOf("HTF_TREND_PULLBACK", "RETEST_CONTINUATION", "FAILED_BREAKOUT", "RANGE_MEAN_REVERSION")
-        val out = ids.associateWith { mutableListOf<ZoroStrategyLab.ClosedTrade>() }
+        val baseIds = listOf("HTF_TREND_PULLBACK", "RETEST_CONTINUATION", "FAILED_BREAKOUT", "RANGE_MEAN_REVERSION")
+        // Small, bounded parameter grid. Each candidate is judged on the same chronological
+        // holdout; no parameter is selected from the final test segment.
+        val candidates = baseIds.flatMap { base ->
+            listOf(1.0, 1.2, 1.5).flatMap { stopAtr ->
+                listOf(1.5, 1.8, 2.2).map { rewardRisk ->
+                    Triple(base, stopAtr, rewardRisk)
+                }
+            }
+        }
+        fun candidateId(base: String, stopAtr: Double, rewardRisk: Double) =
+            base + "|ATR" + stopAtr + "|RR" + rewardRisk
+        val out = candidates.associate { (base, stopAtr, rewardRisk) ->
+            candidateId(base, stopAtr, rewardRisk) to mutableListOf<ZoroStrategyLab.ClosedTrade>()
+        }
         val closes = candles.map { it[3] }
         val atrs = (0 until candles.size).map { i -> atr(candles, i, 14) }
         val ema20 = emaSeries(closes, 20)
         val ema50 = emaSeries(closes, 50)
-        ids.forEach { id ->
+        candidates.forEach { (baseId, stopAtr, rewardRisk) ->
+            val id = candidateId(baseId, stopAtr, rewardRisk)
             var i = 60
             while (i < candles.size - 30) {
-                val signal = signal(id, candles, closes, atrs, ema20, ema50, i)
+                val signal = signal(baseId, candles, closes, atrs, ema20, ema50, i)
                 if (signal == null) {
                     i++
                     continue
@@ -87,8 +101,9 @@ internal object ZoroStrategyReplayEngine {
                 val entryIndex = i + 1
                 val entry = candles[entryIndex][0]
                 if (!entry.isFinite() || entry <= 0.0 || signal.stopDistance <= 0.0) { i++; continue }
-                val stop = entry - signal.side * signal.stopDistance
-                val target = entry + signal.side * signal.stopDistance * 1.8
+                val stopDistance = signal.stopDistance * stopAtr
+                val stop = entry - signal.side * stopDistance
+                val target = entry + signal.side * stopDistance * rewardRisk
                 var exitPrice: Double? = null
                 var exitIndex = minOf(entryIndex + 24, candles.lastIndex - 1)
                 for (j in entryIndex..exitIndex) {
