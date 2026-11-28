@@ -16,6 +16,13 @@ internal object ZoroPermanentKnowledgeLibrary {
     private const val DB_VERSION = 1
     private const val TABLE = "knowledge_events"
 
+    @Volatile private var databaseHelper: Helper? = null
+
+    private fun helper(context: Context): Helper =
+        databaseHelper ?: synchronized(this) {
+            databaseHelper ?: Helper(context.applicationContext).also { databaseHelper = it }
+        }
+
     private class Helper(context: Context) : SQLiteOpenHelper(
         context.applicationContext, DB_NAME, null, DB_VERSION
     ) {
@@ -49,7 +56,7 @@ internal object ZoroPermanentKnowledgeLibrary {
         createdAt: Long = System.currentTimeMillis()
     ): Boolean {
         require(id.isNotBlank() && kind.isNotBlank())
-        val db = Helper(context).writableDatabase
+        val db = helper(context).writableDatabase
         val values = ContentValues().apply {
             put("id", id)
             put("kind", kind)
@@ -62,7 +69,7 @@ internal object ZoroPermanentKnowledgeLibrary {
     }
 
     fun status(context: Context): Status {
-        val db = Helper(context).readableDatabase
+        val db = helper(context).readableDatabase
         fun count(where: String = "1=1"): Long =
             db.rawQuery("SELECT COUNT(*) FROM $TABLE WHERE $where", null).use {
                 if (it.moveToFirst()) it.getLong(0) else 0L
