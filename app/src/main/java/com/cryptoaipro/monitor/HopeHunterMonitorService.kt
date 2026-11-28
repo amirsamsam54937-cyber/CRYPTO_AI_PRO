@@ -30,6 +30,7 @@ class HopeHunterMonitorService : Service() {
     private val signalChannelId = "hope_hunter_new_signals"
     private var monitorJob: kotlinx.coroutines.Job? = null
     private var positionMonitorJob: kotlinx.coroutines.Job? = null
+    private var optimizerJob: kotlinx.coroutines.Job? = null
     private var voiceAnnouncer: NexusVoiceAnnouncer? = null
 
     override fun onCreate() {
@@ -151,30 +152,34 @@ class HopeHunterMonitorService : Service() {
                     val outcomeSnapshot = WolfSignalOutcomeJournal.processScan(this@HopeHunterMonitorService, scoredSignals)
                     val learningStats = WolfLearningMemory.processScan(this@HopeHunterMonitorService, scoredSignals, outcomeSnapshot.records)
                     HopeLivingBrain.runCycle(this@HopeHunterMonitorService, scoredSignals, learningStats, outcomeSnapshot.records)
-                    runCatching {
-                        // Six-hour autonomous tournament; paper-only promotion, never live execution.
-                        val optimization = ZoroAutonomousOptimizer.maybeRun(
-                            this@HopeHunterMonitorService, scoredSignals
-                        )
-                        if (!optimization.skipped) {
-                            ZoroDiagnostics.record(
-                                this@HopeHunterMonitorService,
-                                "آزمایشگاه خودکار استراتژی",
-                                "INFO",
-                                "tournament=" + optimization.evaluatedStrategies +
-                                    "; eligible=" + optimization.eligibleStrategies +
-                                    "; trades=" + optimization.tradeCount +
-                                    "; paperChampion=" + (optimization.champion ?: "none") +
-                                    "; liveExecution=false"
-                            )
+                    if (optimizerJob?.isActive != true) {
+                        optimizerJob = serviceScope.launch {
+                            runCatching {
+                                // Keep historical research isolated from the live scan cadence.
+                                val optimization = ZoroAutonomousOptimizer.maybeRun(
+                                    this@HopeHunterMonitorService, scoredSignals
+                                )
+                                if (!optimization.skipped) {
+                                    ZoroDiagnostics.record(
+                                        this@HopeHunterMonitorService,
+                                        "آزمایشگاه خودکار استراتژی",
+                                        "INFO",
+                                        "tournament=" + optimization.evaluatedStrategies +
+                                            "; eligible=" + optimization.eligibleStrategies +
+                                            "; trades=" + optimization.tradeCount +
+                                            "; paperChampion=" + (optimization.champion ?: "none") +
+                                            "; liveExecution=false"
+                                    )
+                                }
+                            }.onFailure { optimizerError ->
+                                ZoroDiagnostics.record(
+                                    this@HopeHunterMonitorService,
+                                    "آزمایشگاه خودکار استراتژی",
+                                    "WARN",
+                                    optimizerError.message ?: optimizerError.javaClass.simpleName
+                                )
+                            }
                         }
-                    }.onFailure { optimizerError ->
-                        ZoroDiagnostics.record(
-                            this@HopeHunterMonitorService,
-                            "آزمایشگاه خودکار استراتژی",
-                            "WARN",
-                            optimizerError.message ?: optimizerError.javaClass.simpleName
-                        )
                     }
                     runCatching {
                         val mind = NexusAutonomousMind.reflect(
