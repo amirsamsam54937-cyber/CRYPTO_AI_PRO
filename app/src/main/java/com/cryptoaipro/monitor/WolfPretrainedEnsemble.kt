@@ -120,7 +120,11 @@ internal object WolfPretrainedEnsemble {
             val signalPolicy=root.optJSONObject("signal_policy")
             val policyEnabled=signalPolicy?.optBoolean("enabled",false)==true
             val policyThreshold=signalPolicy?.optDouble("threshold",1.01) ?: 1.01
-            val signalPolicyWellFormed=signalPolicy!=null && signalPolicy.optInt("calibration_samples",0)>=100 &&
+            val signalPolicyWellFormed=signalPolicy!=null && signalPolicy.optInt("calibration_samples",0)>=300 &&
+                signalPolicy.optInt("selected_samples",0)>=300 &&
+                signalPolicy.optDouble("minimum_balanced_accuracy",0.0)>=0.99 &&
+                signalPolicy.optDouble("balanced_accuracy",0.0)>=0.99 &&
+                signalPolicy.optDouble("selective_accuracy",0.0)>=0.99 &&
                 policyEnabled && policyThreshold.isFinite() && policyThreshold>0.5 && policyThreshold<=1.0
             decisionThreshold=if(signalPolicyWellFormed) policyThreshold else 1.01
             abstentionEnabled=signalPolicyWellFormed
@@ -138,7 +142,15 @@ internal object WolfPretrainedEnsemble {
                 cross.optDouble("log_loss",Double.POSITIVE_INFINITY) <
                     cross.optDouble("baseline_log_loss",Double.NEGATIVE_INFINITY) &&
                 cross.optDouble("roc_auc",0.0)>=0.52
-            val validated=evaluation!=null && chronological && correctTarget && calibrationSamples>=300 && testSamples>=300 && signalPolicyWellFormed &&
+            val selectiveTestAccuracy=evaluation?.optDouble("selective_accuracy",0.0) ?: 0.0
+            val selectiveTestBalanced=evaluation?.optDouble("selective_balanced_accuracy",0.0) ?: 0.0
+            val selectiveTestSamples=evaluation?.optInt("signals_emitted",0) ?: 0
+            val selectiveTestCoverage=evaluation?.optDouble("signal_coverage",0.0) ?: 0.0
+            val selectiveTestGate=evaluation?.optBoolean("selective_test_gate_passed",false)==true &&
+                selectiveTestSamples>=100 && selectiveTestCoverage>=0.005 &&
+                selectiveTestAccuracy>=0.99 && selectiveTestBalanced>=0.99
+            val validated=evaluation!=null && chronological && correctTarget && calibrationSamples>=300 && testSamples>=300 &&
+                signalPolicyWellFormed && selectiveTestGate &&
                 balanced.isFinite() && balanced>=0.52 && loss.isFinite() && baselineLoss.isFinite() && loss<baselineLoss &&
                 accuracy.isFinite() && accuracy>=baseline && brier.isFinite() && baselineBrier.isFinite() &&
                 brier<baselineBrier && auc.isFinite() && auc>=0.55 && ece.isFinite() && ece<=0.10 &&
