@@ -1064,6 +1064,15 @@ private fun formatPrice(value: Double): String = when {
 internal fun completedBinanceKlineIndices(closeTimesMs: List<Long>, nowMs: Long): List<Int> =
     closeTimesMs.indices.filter { closeTimesMs[it] < nowMs }
 
+/** Validate UTC interval alignment and monotonic cadence; allow at most one missing candle. */
+internal fun hasValidCandleTimestampSequence(timestamps: List<Long>, intervalMs: Long): Boolean {
+    if (intervalMs <= 0L || timestamps.any { it <= 0L || it % intervalMs != 0L }) return false
+    return timestamps.zipWithNext().all { (previous, next) ->
+        val delta = next - previous
+        delta >= intervalMs && delta % intervalMs == 0L && delta <= intervalMs * 2L
+    }
+}
+
 /** Binance USDⓈ-M public futures scanner; public endpoints only. */
 
 internal object BinanceMonitor {
@@ -1300,8 +1309,9 @@ internal object BinanceMonitor {
                 candle[2] <= minOf(candle[0], candle[3]) && candle[1] >= candle[2] && candle[5] > 0.0
         }) { "Invalid OHLCV candle data from Binance" }
         val timestamps = closed.map { it[5].toLong() }
-        require(timestamps.zipWithNext().all { (a, b) -> b > a }) { "Duplicate or out-of-order candle timestamps" }
-        require(timestamps.zipWithNext().all { (a, b) -> b - a <= intervalMs * 2L }) { "Candle history contains a material time gap" }
+        require(hasValidCandleTimestampSequence(timestamps, intervalMs)) {
+            "Candle timestamps are misaligned, duplicated, out of order, or contain a material time gap"
+        }
         val lastClosedAt = timestamps.last() + intervalMs
         require(System.currentTimeMillis() - lastClosedAt <= intervalMs * 2L) { "Stale candle data from Binance" }
         return closed
