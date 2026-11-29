@@ -107,6 +107,33 @@ class EnsembleMetaTests(unittest.TestCase):
         self.assertAlmostEqual(result["coverage"], 1.0)
         self.assertAlmostEqual(result["balanced_accuracy"], 1.0)
 
+    def test_ninety_nine_percent_gate_only_selects_high_quality_predictions(self):
+        outcomes = [1, 0] * 200
+        probabilities = [0.999, 0.001] * 200
+        result = select_abstention_threshold(
+            outcomes, probabilities,
+            candidates=(0.80, 0.90, 0.99, 0.999),
+            min_samples=300,
+            minimum_balanced_accuracy=0.99,
+        )
+        self.assertTrue(result["enabled"])
+        self.assertGreaterEqual(result["balanced_accuracy"], 0.99)
+        self.assertGreaterEqual(result["selective_accuracy"], 0.99)
+        self.assertGreaterEqual(result["selected_samples"], 300)
+
+    def test_ninety_nine_percent_gate_fails_closed_if_one_class_is_not_reliable(self):
+        outcomes = [1, 0] * 200
+        probabilities = [0.999 if y == 1 else 0.001 for y in outcomes]
+        probabilities[0] = 0.001
+        result = select_abstention_threshold(
+            outcomes, probabilities,
+            candidates=(0.80, 0.90, 0.99, 0.999),
+            min_samples=300,
+            minimum_balanced_accuracy=0.99,
+        )
+        self.assertFalse(result["enabled"])
+        self.assertGreater(result["threshold"], 1.0)
+
     def test_abstention_gate_fails_closed_when_calibration_is_weak(self):
         outcomes = [0, 1] * 100
         probabilities = [0.9, 0.1] * 100
