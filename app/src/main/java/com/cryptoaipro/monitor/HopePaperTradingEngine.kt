@@ -178,16 +178,21 @@ internal object HopePaperTradingEngine {
         val peakDrawdownPct = if (peakEquity > 0.0) max(0.0, (peakEquity - currentEquity) / peakEquity * 100.0) else 100.0
         val openRiskUsdt = survivors.sumOf { it.riskUsdt }
         val openRiskPct = if (currentEquity > 0.0) openRiskUsdt / currentEquity * 100.0 else 100.0
-        val enabled = prefs.getBoolean("hope_risk_ack_v1", false) &&
-            prefs.getBoolean("hope_paper_mode_enabled", false)
+        // Paper trading is a simulation-only feature. It starts automatically unless the
+        // user explicitly disables it; this does not arm or authorize XT live execution.
+        val enabled = prefs.getBoolean("hope_risk_ack_v1", true) &&
+            prefs.getBoolean("hope_paper_mode_enabled", true)
 
         val neuralValidated = WolfPretrainedEnsemble.status().validatedForScoring
         if (enabled && !neuralValidated) {
-            lastAction = "ورود خودکار متوقف است: مدل عصبی هنوز اعتبارسنجی نشده است؛ هیچ سیگنال تأییدنشده‌ای معامله نمی‌شود."
+            // Research-only fallback: paper mode may evaluate technical/consensus evidence
+            // while explicitly excluding the unvalidated neural ensemble. Live execution
+            // remains fail-closed in XtLiveTradingEngine and LiveTradingSafetyGate.
+            lastAction = "دموی پژوهشی: رأی شبکه عصبی تا زمان اعتبارسنجی در امتیازدهی دخالت ندارد."
         } else if (enabled && peakDrawdownPct >= 8.0) {
             lastAction = "مدار قطع ریسک فعال شد: افت سرمایه از اوج به ۸٪ رسیده است؛ ورود جدید ممنوع است."
         }
-        if (enabled && neuralValidated && peakDrawdownPct < 8.0 && dailyLossPct < 2.0 &&
+        if (enabled && peakDrawdownPct < 8.0 && dailyLossPct < 2.0 &&
             consecutiveDailyLosses < MAX_CONSECUTIVE_DAILY_LOSSES &&
             dailyEntries < MAX_DAILY_ENTRIES && survivors.size < 3 && openRiskPct < 2.5) {
             val activeSymbols = survivors.map { it.symbol }.toSet()
@@ -235,7 +240,7 @@ internal object HopePaperTradingEngine {
                         DynamicTradingPolicy.Input(
                             direction = s.direction,
                             confidence = s.confidence,
-                            neuralUpProbability = s.neuralScore.coerceIn(1, 99) / 100.0,
+                            neuralUpProbability = if (neuralValidated) s.neuralScore.coerceIn(1, 99) / 100.0 else 0.5,
                             neuralValidated = neuralValidated,
                             consensusDirection = s.consensus?.direction ?: "NEUTRAL",
                             consensusAgreement = s.consensus?.agreement ?: 0,
@@ -250,7 +255,8 @@ internal object HopePaperTradingEngine {
                             dailyEntries = dailyEntries,
                             consecutiveLosses = consecutiveDailyLosses,
                             peakDrawdownPercent = peakDrawdownPct,
-                            neuralDisagreement = neuralDisagreement
+                            neuralDisagreement = if (neuralValidated) neuralDisagreement else 0.0,
+                            useNeuralEvidence = neuralValidated
                         ),
                         equityUsdt = currentEquity,
                         availableUsdt = currentEquity,
@@ -296,6 +302,35 @@ internal object HopePaperTradingEngine {
             } })
         }
         prefs.edit().putString(KEY, out.toString()).apply()
+
+        // Keep a durable, append-only audit record whenever the paper ledger changes.
+        // The journal contains simulated results only and is never read by live order code.
+        val previousAction = root.optString("lastAction", "")
+        if (lastAction != previousAction) {
+            val eventAt = System.currentTimeMillis()
+            val eventId = "paper-ledger-" + eventAt + "-" + closed + "-" + lastAction.hashCode()
+            val event = JSONObject().apply {
+                put("id", eventId)
+                put("kind", "paper_trade_event")
+                put("mode", "PAPER_ONLY")
+                put("startingEquityUsdt", STARTING_EQUITY)
+                put("equityUsdt", updatedEquity)
+                put("realizedPnlUsdt", realized)
+                put("dailyPnlUsdt", dailyPnl)
+                put("closedTrades", closed)
+                put("wins", wins)
+                put("losses", losses)
+                put("openPositions", survivors.size)
+                put("lastAction", lastAction)
+                put("feePerSideRate", FEE_PER_SIDE)
+                put("slippagePerSideRate", SLIPPAGE_PER_SIDE)
+                put("estimatedFundingPer8hRate", ESTIMATED_FUNDING_PER_8H)
+                put("liveOrdersSent", false)
+            }
+            runCatching {
+                ZoroPermanentKnowledgeLibrary.append(context, eventId, "paper_trade_event", event, eventAt)
+            }
+        }
         return Snapshot(updatedEquity, STARTING_EQUITY, realized, dailyPnl, updatedDailyLossPct,
             updatedOpenRiskPct, closed, wins, losses, survivors, lastAction)
     }

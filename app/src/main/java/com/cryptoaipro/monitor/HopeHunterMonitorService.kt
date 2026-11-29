@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Foreground XT futures intelligence loop for NEXUS QUANT.
+ * Foreground XT futures intelligence loop for TENAXIS.
  * Analysis, signal publication, paper simulation, outcome learning and explicitly armed automatic execution.
  */
 class HopeHunterMonitorService : Service() {
@@ -30,13 +30,30 @@ class HopeHunterMonitorService : Service() {
     private val signalChannelId = "hope_hunter_new_signals"
     private var monitorJob: kotlinx.coroutines.Job? = null
     private var positionMonitorJob: kotlinx.coroutines.Job? = null
+    private var optimizerJob: kotlinx.coroutines.Job? = null
     private var voiceAnnouncer: NexusVoiceAnnouncer? = null
 
     override fun onCreate() {
         super.onCreate()
         voiceAnnouncer = NexusVoiceAnnouncer(this)
         createChannel()
-        startForeground(notificationId, notification("در حال آماده‌سازی موتور تحلیل بازار NEXUS QUANT"))
+        runCatching {
+            val added = ZoroTradingCurriculum.seed(this)
+            ZoroDiagnostics.record(
+                this,
+                "کتابخانه دانش معامله‌گری",
+                "INFO",
+                "curriculumModules=12; newlyArchived=$added; persistentLocalLibrary=true; sourceReviewRequired=true"
+            )
+        }.onFailure { curriculumError ->
+            ZoroDiagnostics.record(
+                this,
+                "کتابخانه دانش معامله‌گری",
+                "WARN",
+                curriculumError.message ?: curriculumError.javaClass.simpleName
+            )
+        }
+        startForeground(notificationId, notification("در حال آماده‌سازی موتور تحلیل بازار TENAXIS"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -134,6 +151,7 @@ class HopeHunterMonitorService : Service() {
                         )
                     }
                     val paperSnapshot = HopePaperTradingEngine.processScan(this@HopeHunterMonitorService, scoredSignals)
+                    notifyPaperTradingUpdate(paperSnapshot)
                     val automaticExecution = runCatching {
                         XtLiveTradingEngine.processScan(this@HopeHunterMonitorService, scoredSignals)
                     }.onFailure { autoError ->
@@ -151,6 +169,35 @@ class HopeHunterMonitorService : Service() {
                     val outcomeSnapshot = WolfSignalOutcomeJournal.processScan(this@HopeHunterMonitorService, scoredSignals)
                     val learningStats = WolfLearningMemory.processScan(this@HopeHunterMonitorService, scoredSignals, outcomeSnapshot.records)
                     HopeLivingBrain.runCycle(this@HopeHunterMonitorService, scoredSignals, learningStats, outcomeSnapshot.records)
+                    if (optimizerJob?.isActive != true) {
+                        optimizerJob = serviceScope.launch {
+                            runCatching {
+                                // Keep historical research isolated from the live scan cadence.
+                                val optimization = ZoroAutonomousOptimizer.maybeRun(
+                                    this@HopeHunterMonitorService, scoredSignals
+                                )
+                                if (!optimization.skipped) {
+                                    ZoroDiagnostics.record(
+                                        this@HopeHunterMonitorService,
+                                        "آزمایشگاه خودکار استراتژی",
+                                        "INFO",
+                                        "tournament=" + optimization.evaluatedStrategies +
+                                            "; eligible=" + optimization.eligibleStrategies +
+                                            "; trades=" + optimization.tradeCount +
+                                            "; paperChampion=" + (optimization.champion ?: "none") +
+                                            "; liveExecution=false"
+                                    )
+                                }
+                            }.onFailure { optimizerError ->
+                                ZoroDiagnostics.record(
+                                    this@HopeHunterMonitorService,
+                                    "آزمایشگاه خودکار استراتژی",
+                                    "WARN",
+                                    optimizerError.message ?: optimizerError.javaClass.simpleName
+                                )
+                            }
+                        }
+                    }
                     runCatching {
                         val mind = NexusAutonomousMind.reflect(
                             this@HopeHunterMonitorService, scoredSignals, outcomeSnapshot.records
@@ -261,6 +308,39 @@ class HopeHunterMonitorService : Service() {
         )
     }
 
+    private fun notifyPaperTradingUpdate(snapshot: HopePaperTradingEngine.Snapshot) {
+        val prefs = getSharedPreferences("hope_paper_notifications", Context.MODE_PRIVATE)
+        val positionsKey = snapshot.positions.sortedBy { it.symbol }
+            .joinToString(",") { "${it.symbol}:${it.side}:${it.openedAt}" }
+        val fingerprint = listOf(
+            snapshot.lastAction, snapshot.closedTrades.toString(), positionsKey,
+            String.format(java.util.Locale.US, "%.6f", snapshot.equity)
+        ).joinToString("|")
+        val previous = prefs.getString("last_event_fingerprint", null)
+        if (fingerprint == previous) return
+        val action = snapshot.lastAction
+        if (!action.contains("ورود شبیه‌سازی‌شده") && !action.contains("خروج:")) {
+            prefs.edit().putString("last_event_fingerprint", fingerprint).apply()
+            return
+        }
+        val details = action + " • موجودی: " +
+            String.format(java.util.Locale.US, "%.2f", snapshot.equity) +
+            " USDT • سود/زیان بسته: " +
+            String.format(java.util.Locale.US, "%+.3f", snapshot.realizedPnl) +
+            " • معاملات بسته: " + snapshot.closedTrades
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, signalChannelId) else Notification.Builder(this)
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentTitle("TENAXIS • معامله آزمایشی ۱۰ دلاری")
+            .setContentText(action)
+            .setStyle(Notification.BigTextStyle().bigText(details + " • PAPER ONLY؛ هیچ سفارش واقعی ارسال نشده است."))
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(4801, notification)
+        prefs.edit().putString("last_event_fingerprint", fingerprint).apply()
+    }
+
     private fun notifyNewPublishedSignals(signals: List<MarketSignal>) {
         val active = signals.asSequence()
             .filter { it.direction == "LONG_BIAS" || it.direction == "SHORT_BIAS" }
@@ -284,7 +364,7 @@ class HopeHunterMonitorService : Service() {
                 Notification.Builder(this, signalChannelId) else Notification.Builder(this)
             val notification = builder
                 .setSmallIcon(android.R.drawable.ic_menu_compass)
-                .setContentTitle("NEXUS QUANT • سیگنال جدید " + signal.symbol + " • " + side)
+                .setContentTitle("TENAXIS • سیگنال جدید " + signal.symbol + " • " + side)
                 .setContentText(details)
                 .setStyle(Notification.BigTextStyle().bigText(details + " • قدرت: " + signal.confidence + "٪ • تایم‌فریم: " + signal.tradeTimeframe))
                 .setAutoCancel(true)
@@ -308,13 +388,13 @@ class HopeHunterMonitorService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(
-                NotificationChannel(channelId, "پایش بازار NEXUS QUANT", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(channelId, "پایش بازار TENAXIS", NotificationManager.IMPORTANCE_LOW).apply {
                     description = "وضعیت پایش پیوسته و تحلیل قراردادهای XT"
                     setShowBadge(false)
                 }
             )
             manager.createNotificationChannel(
-                NotificationChannel(signalChannelId, "سیگنال‌های جدید NEXUS QUANT", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                NotificationChannel(signalChannelId, "سیگنال‌های جدید TENAXIS", NotificationManager.IMPORTANCE_DEFAULT).apply {
                     description = "اعلان فرصت‌های تازه و تأییدشده تحلیل بازار XT"
                     setShowBadge(true)
                 }
@@ -326,7 +406,7 @@ class HopeHunterMonitorService : Service() {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             Notification.Builder(this, channelId) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("NEXUS QUANT • XT Futures Intelligence")
+            .setContentTitle("TENAXIS • XT Futures Intelligence")
             .setContentText(message)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
