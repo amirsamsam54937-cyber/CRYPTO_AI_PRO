@@ -124,7 +124,7 @@ class EnsembleMetaTests(unittest.TestCase):
     def test_ninety_nine_percent_gate_fails_closed_if_one_class_is_not_reliable(self):
         outcomes = [1, 0] * 200
         probabilities = [0.999 if y == 1 else 0.001 for y in outcomes]
-        probabilities[0] = 0.001
+        probabilities[:5] = [0.001] * 5
         result = select_abstention_threshold(
             outcomes, probabilities,
             candidates=(0.80, 0.90, 0.99, 0.999),
