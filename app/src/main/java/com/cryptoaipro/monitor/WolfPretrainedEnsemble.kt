@@ -51,7 +51,7 @@ internal object WolfPretrainedEnsemble {
             val root=JSONObject(context.assets.open("wolf_pretrained_ensemble.json").bufferedReader().use{it.readText()})
             val modelFormat = root.optString("format")
             val legacyV1 = modelFormat == "amir-wolf-ensemble-v1"
-            require(legacyV1 || modelFormat == "amir-wolf-ensemble-v2")
+            require(legacyV1 || modelFormat in setOf("amir-wolf-ensemble-v2", "amir-wolf-ensemble-v3"))
             val targetDefinition = root.optString("target_definition")
             require(targetDefinition in setOf(
                 "future_return_over_6_hours_positive_vs_nonpositive",
