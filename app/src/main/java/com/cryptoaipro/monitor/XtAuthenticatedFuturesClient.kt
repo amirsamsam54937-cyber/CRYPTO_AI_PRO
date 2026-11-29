@@ -88,7 +88,9 @@ internal class XtAuthenticatedFuturesClient(
         query: Map<String, String> = emptyMap(),
         body: JSONObject? = null,
         formBody: Map<String, String>? = null,
-        allowClockRetry: Boolean = true
+        allowClockRetry: Boolean = true,
+        allowLegacySignatureHeaderRetry: Boolean = true,
+        signatureHeaderName: String = "validate-signature"
     ): JSONObject = withContext(Dispatchers.IO) {
         require(body == null || formBody == null) { "XT request cannot contain both JSON and form bodies." }
         require(method == "POST" || formBody == null) { "Form body is only valid for POST." }
@@ -123,10 +125,11 @@ internal class XtAuthenticatedFuturesClient(
             )
             connection.setRequestProperty("validate-appkey", appKey)
             connection.setRequestProperty("validate-timestamp", timestamp)
-            // Current XT Futures documentation specifies validate-signature.
-            // Do not send the historical misspelled alias simultaneously: gateways may
-            // normalize or prioritize duplicate semantic headers differently.
-            connection.setRequestProperty("validate-signature", sig)
+            // XT's general Futures header table specifies validate-signature, but the
+            // account/info endpoint's own published curl example spells it
+            // validate-singature. Send only one header per attempt; a read-only
+            // compatibility retry below tests that endpoint-specific legacy spelling.
+            connection.setRequestProperty(signatureHeaderName, sig)
             // Keep the Futures v1 request headers minimal: XT documents the
             // recv-window and algorithm headers as optional; omit them unless
             // they are explicitly included in the canonical signature payload.
@@ -147,6 +150,26 @@ internal class XtAuthenticatedFuturesClient(
                     listOf(errorCode, message).filter { it.isNotBlank() && it != "null" }.joinToString(" • ")
                 }.getOrDefault("")
                 val detail = parsed.ifBlank { raw.replace(Regex("\\s+"), " ").take(260).ifBlank { "پاسخ خالی از سرور" } }
+                // The account/info endpoint's own XT example contains the legacy
+                // misspelling "validate-singature", while the global header table says
+                // "validate-signature". If the documented header is rejected specifically
+                // as an invalid signature, retry this read-only endpoint once with the
+                // endpoint-example spelling. Never send both headers together and never
+                // apply this fallback to trading/order requests.
+                if (method == "GET" &&
+                    path == "/future/user/v1/account/info" &&
+                    code == 403 &&
+                    detail.contains("signature", ignoreCase = true) &&
+                    allowLegacySignatureHeaderRetry &&
+                    signatureHeaderName == "validate-signature") {
+                    connection.disconnect()
+                    return@withContext request(
+                        method, path, query, body, formBody,
+                        allowClockRetry = false,
+                        allowLegacySignatureHeaderRetry = false,
+                        signatureHeaderName = "validate-singature"
+                    )
+                }
                 val serverDate = connection.getHeaderField("Date")?.take(64) ?: "ناموجود"
                 val responseAtMs = System.currentTimeMillis()
                 val learnedOffset = if (serverDate != "ناموجود")
