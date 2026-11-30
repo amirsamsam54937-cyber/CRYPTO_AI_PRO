@@ -1,6 +1,7 @@
 package com.cryptoaipro.monitor
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class BinanceKlineFilterTest {
