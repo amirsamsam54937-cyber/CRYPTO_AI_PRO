@@ -10,6 +10,51 @@ import java.net.URLEncoder
 import java.net.URL
 import kotlin.math.abs
 
+/**
+ * Validate XT kline rows before analysis. The API may return oldest-first or newest-first;
+ * only a strictly monotonic sequence is normalized. Duplicates and malformed gaps fail closed.
+ */
+internal fun validateXtCandleSeries(
+    candles: List<DoubleArray>,
+    intervalMs: Long,
+    nowMs: Long
+): List<DoubleArray> {
+    require(intervalMs > 0L && intervalMs <= Long.MAX_VALUE / 2L) { "بازه زمانی XT نامعتبر است" }
+    require(nowMs > 0L && candles.size >= 2) { "داده کندل XT برای اعتبارسنجی کافی نیست" }
+    require(candles.all { candle ->
+        candle.size >= 6 && candle.take(6).all(Double::isFinite) &&
+            candle[0] > 0.0 && candle[1] >= maxOf(candle[0], candle[3]) &&
+            candle[2] <= minOf(candle[0], candle[3]) && candle[1] >= candle[2] &&
+            candle[4] >= 0.0 && candle[5] > 0.0 &&
+            candle[5] < Long.MAX_VALUE.toDouble() &&
+            candle[5] == candle[5].toLong().toDouble()
+    }) { "ساختار OHLCV یا زمان کندل XT معتبر نیست" }
+
+    val originalTimes = candles.map { it[5].toLong() }
+    val ascending = originalTimes.zipWithNext().all { (a, b) -> b > a }
+    val descending = originalTimes.zipWithNext().all { (a, b) -> b < a }
+    require(ascending || descending) { "کندل‌های XT دارای زمان تکراری یا ترتیب نامنظم هستند" }
+
+    val ordered = if (descending) candles.asReversed() else candles
+    val orderedTimes = if (descending) originalTimes.asReversed() else originalTimes
+    require(hasValidCandleTimestampSequence(orderedTimes, intervalMs)) {
+        "زمان کندل‌های XT با بازه درخواستی هم‌تراز نیست یا بیش از یک کندل گم شده است"
+    }
+
+    val closed = ordered.filter { candle ->
+        val closeBoundary = runCatching { Math.addExact(candle[5].toLong(), intervalMs) }.getOrNull()
+        closeBoundary != null && closeBoundary <= nowMs
+    }
+    require(closed.size >= 2) { "کندل بسته‌شده کافی برای اعتبارسنجی XT وجود ندارد" }
+    val closedTimes = closed.map { it[5].toLong() }
+    require(hasValidCandleTimestampSequence(closedTimes, intervalMs)) {
+        "توالی زمانی کندل‌های بسته‌شده XT معتبر نیست"
+    }
+    val lastCloseBoundary = Math.addExact(closedTimes.last(), intervalMs)
+    require(nowMs - lastCloseBoundary <= intervalMs * 2L) { "داده کندل XT قدیمی است" }
+    return closed
+}
+
 /** Read-only XT USDT-M public futures scanner; never calls account or order endpoints. */
 internal object XtFuturesMonitor {
     private const val BASE = "https://fapi.xt.com"
@@ -80,15 +125,13 @@ internal object XtFuturesMonitor {
             val encoded = URLEncoder.encode(symbol, "UTF-8")
             val raw = get("/future/market/v1/public/q/kline?symbol=$encoded&interval=$interval&limit=500")
             val rows = extractRows(raw)
-            val parsed = (0 until rows.length()).mapNotNull { parseCandle(rows.opt(it)) }
-                .sortedBy { it[5] }.distinctBy { it[5].toLong() }
+            val parsed = (0 until rows.length()).map { index ->
+                parseCandle(rows.opt(index)) ?: error("XT کندل نامعتبر در ردیف $index برای $symbol برگرداند")
+            }
             val ms = when (interval) { "15m" -> 900000L; "1h" -> 3600000L; "4h" -> 14400000L; else -> error("Unsupported XT timeframe") }
-            val closed = parsed.filter { it[5].toLong() + ms <= System.currentTimeMillis() }
+            val nowMs = System.currentTimeMillis()
+            val closed = validateXtCandleSeries(parsed, ms, nowMs)
             require(closed.size >= 210) { "XT برای $symbol کندل بسته‌شده کافی برنگرداند (${closed.size})" }
-            require(closed.all { x -> x.all(Double::isFinite) && x[0] > 0 && x[1] >= maxOf(x[0], x[3]) &&
-                x[2] <= minOf(x[0], x[3]) && x[1] >= x[2] && x[4] >= 0 && x[5] > 0 }) { "ساختار OHLCV دریافتی XT معتبر نیست: $symbol" }
-            require(closed.zipWithNext().all { (a,b) -> b[5] > a[5] && b[5]-a[5] <= ms*2.0 }) { "کندل‌های XT تکراری یا دارای شکاف زمانی هستند: $symbol" }
-            require(System.currentTimeMillis() - closed.last()[5] - ms <= ms*2.0) { "داده کندل XT قدیمی است: $symbol" }
             closed
         }
     }
