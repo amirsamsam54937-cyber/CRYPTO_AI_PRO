@@ -130,6 +130,25 @@ class XtCandleValidationTest {
     }
 
     @Test
+    fun rejectsCloseAboveReportedHigh() {
+        val malformed = listOf(candle(900_000L), candle(1_800_000L).also { it[3] = 106.0 })
+        assertThrows(IllegalArgumentException::class.java) {
+            validateXtCandleSeries(malformed, intervalMs, 2_700_000L)
+        }
+    }
+
+    @Test
+    fun rejectsNonPositiveLowAndClosePrices() {
+        val malformed = listOf(candle(900_000L), candle(1_800_000L).also {
+            it[2] = -5.0
+            it[3] = -2.0
+        })
+        assertThrows(IllegalArgumentException::class.java) {
+            validateXtCandleSeries(malformed, intervalMs, 2_700_000L)
+        }
+    }
+
+    @Test
     fun rejectsInvalidOhlcAndIntervals() {
         val malformed = listOf(candle(900_000L), candle(1_800_000L).also { it[1] = 90.0 })
         assertThrows(IllegalArgumentException::class.java) {

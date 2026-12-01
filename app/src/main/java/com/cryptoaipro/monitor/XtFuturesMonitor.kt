@@ -23,7 +23,8 @@ internal fun validateXtCandleSeries(
     require(nowMs > 0L && candles.size >= 2) { "داده کندل XT برای اعتبارسنجی کافی نیست" }
     require(candles.all { candle ->
         candle.size >= 6 && candle.take(6).all(Double::isFinite) &&
-            candle[0] > 0.0 && candle[1] >= maxOf(candle[0], candle[3]) &&
+            candle[0] > 0.0 && candle[1] > 0.0 && candle[2] > 0.0 && candle[3] > 0.0 &&
+            candle[1] >= maxOf(candle[0], candle[3]) &&
             candle[2] <= minOf(candle[0], candle[3]) && candle[1] >= candle[2] &&
             candle[4] >= 0.0 && candle[5] > 0.0 &&
             candle[5] < Long.MAX_VALUE.toDouble() &&
