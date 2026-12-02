@@ -1062,7 +1062,7 @@ private fun formatPrice(value: Double): String = when {
 
 /** Return indices for klines whose exchange close timestamp is strictly in the past. */
 internal fun completedBinanceKlineIndices(closeTimesMs: List<Long>, nowMs: Long): List<Int> =
-    closeTimesMs.indices.filter { closeTimesMs[it] < nowMs }
+    if (nowMs <= 0L) emptyList() else closeTimesMs.indices.filter { closeTimesMs[it] > 0L && closeTimesMs[it] < nowMs }
 
 /** Validate UTC interval alignment and monotonic cadence; allow at most one missing candle. */
 internal fun hasValidCandleTimestampSequence(timestamps: List<Long>, intervalMs: Long): Boolean {
