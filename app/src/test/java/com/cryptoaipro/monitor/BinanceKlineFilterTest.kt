@@ -28,6 +28,21 @@ class BinanceKlineFilterTest {
     }
 
     @Test
+    fun excludesNonPositiveCloseTimestamps() {
+        val closeTimes = listOf(-1L, 0L, 999L, 1_999L)
+
+        assertEquals(listOf(2, 3), completedBinanceKlineIndices(closeTimes, 2_000L))
+    }
+
+    @Test
+    fun returnsNoRowsWhenCurrentTimeIsNotPositive() {
+        val closeTimes = listOf(999L, 1_999L)
+
+        assertEquals(emptyList<Int>(), completedBinanceKlineIndices(closeTimes, 0L))
+        assertEquals(emptyList<Int>(), completedBinanceKlineIndices(closeTimes, -1L))
+    }
+
+    @Test
     fun acceptsAlignedCandlesAndOneMissingInterval() {
         val intervalMs = 900_000L
         val timestamps = listOf(900_000L, 1_800_000L, 3_600_000L, 4_500_000L)
