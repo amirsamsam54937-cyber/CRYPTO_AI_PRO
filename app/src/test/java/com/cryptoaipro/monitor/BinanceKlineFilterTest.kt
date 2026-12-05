@@ -4,6 +4,31 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
+class LiveCandleTimestampValidationTest {
+    @Test
+    fun acceptsPositiveIntegralMillisecondTimestamp() {
+        assertEquals(1_735_689_600_000L, exactPositiveTimestampMs(1_735_689_600_000.0))
+    }
+
+    @Test
+    fun rejectsFractionalTimestampInsteadOfTruncatingIt() {
+        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_000.5))
+    }
+
+    @Test
+    fun rejectsNonPositiveAndNonFiniteTimestamps() {
+        assertEquals(null, exactPositiveTimestampMs(0.0))
+        assertEquals(null, exactPositiveTimestampMs(-1.0))
+        assertEquals(null, exactPositiveTimestampMs(Double.NaN))
+        assertEquals(null, exactPositiveTimestampMs(Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun rejectsValuesOutsideSafeLongRange() {
+        assertEquals(null, exactPositiveTimestampMs(Long.MAX_VALUE.toDouble()))
+    }
+}
+
 class BinanceKlineFilterTest {
     @Test
     fun excludesOnlyKlinesThatHaveNotClosedYet() {
