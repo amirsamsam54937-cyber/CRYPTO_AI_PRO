@@ -15,6 +15,13 @@ import java.io.InputStreamReader
  * and signal snapshots. This is a data store, not a claim that the seed itself
  * retrains the bundled neural ensemble.
  */
+internal fun exactPositiveTimestampMs(value: Double): Long? {
+    if (!value.isFinite() || value <= 0.0 || value >= Long.MAX_VALUE.toDouble() || value % 1.0 != 0.0) {
+        return null
+    }
+    return value.toLong()
+}
+
 internal object WolfMarketDataStore {
     data class Stats(
         val corpusRows: Int = 0,
@@ -143,12 +150,13 @@ internal object WolfMarketDataStore {
                     val now = System.currentTimeMillis()
                     signals.forEach { s ->
                         s.candles.forEach { candle ->
-                            if (candle.size >= 6 && candle.take(6).all { it.isFinite() } &&
-                                candle[5] > 0.0 && candle[0] > 0.0 && candle[1] >= maxOf(candle[0], candle[3]) &&
+                            val timestampMs = candle.getOrNull(5)?.let(::exactPositiveTimestampMs)
+                            if (candle.size >= 6 && timestampMs != null && candle.take(5).all { it.isFinite() } &&
+                                candle[0] > 0.0 && candle[1] >= maxOf(candle[0], candle[3]) &&
                                 candle[2] <= minOf(candle[0], candle[3]) && candle[1] >= candle[2] && candle[4] >= 0.0) {
                                 val values = ContentValues().apply {
                                     put("exchange", exchange); put("symbol", s.symbol); put("timeframe", "15m")
-                                    put("timestamp", candle[5].toLong()); put("open", candle[0]); put("high", candle[1])
+                                    put("timestamp", timestampMs); put("open", candle[0]); put("high", candle[1])
                                     put("low", candle[2]); put("close", candle[3]); put("volume", candle[4])
                                     put("source", "live")
                                 }
