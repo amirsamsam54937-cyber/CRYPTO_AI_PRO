@@ -6,26 +6,37 @@ import org.junit.Test
 
 class LiveCandleTimestampValidationTest {
     @Test
-    fun acceptsPositiveIntegralMillisecondTimestamp() {
-        assertEquals(1_735_689_600_000L, exactPositiveTimestampMs(1_735_689_600_000.0))
+    fun acceptsPositiveIntegralMillisecondTimestampNotLaterThanNow() {
+        assertEquals(1_735_689_600_000L, exactPositiveTimestampMs(1_735_689_600_000.0, 1_735_689_600_001L))
+    }
+
+    @Test
+    fun rejectsFutureTimestampInsteadOfPersistingIt() {
+        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_001.0, 1_735_689_600_000L))
     }
 
     @Test
     fun rejectsFractionalTimestampInsteadOfTruncatingIt() {
-        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_000.5))
+        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_000.5, 1_735_689_600_001L))
     }
 
     @Test
     fun rejectsNonPositiveAndNonFiniteTimestamps() {
-        assertEquals(null, exactPositiveTimestampMs(0.0))
-        assertEquals(null, exactPositiveTimestampMs(-1.0))
-        assertEquals(null, exactPositiveTimestampMs(Double.NaN))
-        assertEquals(null, exactPositiveTimestampMs(Double.POSITIVE_INFINITY))
+        assertEquals(null, exactPositiveTimestampMs(0.0, 1_735_689_600_001L))
+        assertEquals(null, exactPositiveTimestampMs(-1.0, 1_735_689_600_001L))
+        assertEquals(null, exactPositiveTimestampMs(Double.NaN, 1_735_689_600_001L))
+        assertEquals(null, exactPositiveTimestampMs(Double.POSITIVE_INFINITY, 1_735_689_600_001L))
     }
 
     @Test
     fun rejectsValuesOutsideSafeLongRange() {
-        assertEquals(null, exactPositiveTimestampMs(Long.MAX_VALUE.toDouble()))
+        assertEquals(null, exactPositiveTimestampMs(Long.MAX_VALUE.toDouble(), Long.MAX_VALUE))
+    }
+
+    @Test
+    fun rejectsTimestampWhenCurrentTimeIsInvalid() {
+        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_000.0, 0L))
+        assertEquals(null, exactPositiveTimestampMs(1_735_689_600_000.0, -1L))
     }
 }
 
