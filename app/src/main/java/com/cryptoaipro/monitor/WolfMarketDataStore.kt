@@ -15,11 +15,12 @@ import java.io.InputStreamReader
  * and signal snapshots. This is a data store, not a claim that the seed itself
  * retrains the bundled neural ensemble.
  */
-internal fun exactPositiveTimestampMs(value: Double): Long? {
+internal fun exactPositiveTimestampMs(value: Double, nowMs: Long): Long? {
     if (!value.isFinite() || value <= 0.0 || value >= Long.MAX_VALUE.toDouble() || value % 1.0 != 0.0) {
         return null
     }
-    return value.toLong()
+    val timestampMs = value.toLong()
+    return timestampMs.takeIf { nowMs > 0L && it <= nowMs }
 }
 
 internal object WolfMarketDataStore {
@@ -150,7 +151,7 @@ internal object WolfMarketDataStore {
                     val now = System.currentTimeMillis()
                     signals.forEach { s ->
                         s.candles.forEach { candle ->
-                            val timestampMs = candle.getOrNull(5)?.let(::exactPositiveTimestampMs)
+                            val timestampMs = candle.getOrNull(5)?.let { exactPositiveTimestampMs(it, now) }
                             if (candle.size >= 6 && timestampMs != null && candle.take(5).all { it.isFinite() } &&
                                 candle[0] > 0.0 && candle[1] >= maxOf(candle[0], candle[3]) &&
                                 candle[2] <= minOf(candle[0], candle[3]) && candle[1] >= candle[2] && candle[4] >= 0.0) {
