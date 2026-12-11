@@ -19,23 +19,48 @@ internal object XtFuturesMonitor {
     // Serialize foreground and in-app scans to prevent duplicate full-universe requests.
     private val fullScanMutex = Mutex()
 
+    internal fun isRetryableTransportError(error: Throwable): Boolean =
+        error is java.net.ConnectException ||
+            error is java.net.SocketTimeoutException ||
+            error is java.net.UnknownHostException ||
+            error is java.net.NoRouteToHostException
+
     private fun get(path: String): String {
-        val c = URL(BASE + path).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = "GET"; c.connectTimeout = 9000; c.readTimeout = 12000
-            c.setRequestProperty("User-Agent", "ZORO/2.69.0")
-            c.setRequestProperty("Accept", "application/json")
-            c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
-            val code = c.responseCode
-            val body = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) throw IllegalStateException(
-                when (code) {
-                    429 -> "XT محدودیت نرخ درخواست داده است؛ چند لحظه بعد دوباره تلاش کن."
-                    403, 451 -> "دسترسی XT از شبکه فعلی رد شد؛ محدودیت منطقه‌ای را دور نمی‌زنیم."
-                    else -> "XT HTTP $code: ${body.take(180)}"
-                })
-            return body
-        } finally { c.disconnect() }
+        var lastError: Throwable? = null
+        repeat(3) { attempt ->
+            val c = URL(BASE + path).openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = "GET"
+                c.connectTimeout = 9000
+                c.readTimeout = 12000
+                c.setRequestProperty("User-Agent", "TENAXIS/1.0 Android")
+                c.setRequestProperty("Accept", "application/json")
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                val code = c.responseCode
+                val body = (if (code in 200..299) c.inputStream else c.errorStream)
+                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException(
+                    when (code) {
+                        429 -> "XT محدودیت نرخ درخواست داده است؛ چند لحظه بعد دوباره تلاش کن."
+                        403, 451 -> "دسترسی XT از شبکه فعلی رد شد؛ محدودیت منطقه‌ای را دور نمی‌زنیم."
+                        else -> "XT HTTP $code: ${body.take(180)}"
+                    })
+                return body
+            } catch (error: Throwable) {
+                lastError = error
+                if (!isRetryableTransportError(error) || attempt == 2) throw error
+                // Bounded retry only for transient transport failures; never bypass
+                // regional restrictions, authentication failures, or rate limits.
+                try { Thread.sleep(300L * (attempt + 1)) }
+                catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw interrupted
+                }
+            } finally {
+                c.disconnect()
+            }
+        }
+        throw IllegalStateException("XT public market request failed after bounded retries.", lastError)
     }
 
     private fun extractRows(raw: String): JSONArray {
