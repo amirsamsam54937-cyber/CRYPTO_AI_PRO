@@ -197,28 +197,21 @@ internal fun applyWolfNeuralScoring(context: Context, signals: List<MarketSignal
                 val usablePanel = research != null && !research.outOfDistribution &&
                     research.memberProbabilities.size == 10 && !uncertainty.highDisagreement &&
                     (signal.direction == "LONG_BIAS" || signal.direction == "SHORT_BIAS")
-                val alignedVotes = if (!usablePanel) 0 else research!!.memberProbabilities.count { p ->
-                    if (signal.direction == "LONG_BIAS") p >= 0.55 else p <= 0.45
-                }
-                val opposedVotes = if (!usablePanel) 0 else research!!.memberProbabilities.count { p ->
-                    if (signal.direction == "LONG_BIAS") p <= 0.45 else p >= 0.55
-                }
-                val neuralStrength = rawProbability?.let { (maxOf(it, 1.0 - it) * 100.0).toInt() } ?: 50
-                val neuralDelta = if (usablePanel) NeuralSignalAlignment.experimentalConfidenceAdjustment(
-                    validated = false,
-                    alignedVotes = alignedVotes,
-                    opposedVotes = opposedVotes,
-                    neuralStrength = neuralStrength
-                ) else 0
-                val neuralNote = when {
-                    neuralDelta > 0 -> " | رأی ۱۰ شبکه عصبی همسو: +$neuralDelta امتیاز پژوهشی محدود"
-                    neuralDelta < 0 -> " | هشدار ۱۰ شبکه عصبی مخالف: $neuralDelta امتیاز پژوهشی محدود"
-                    usablePanel -> " | رأی شبکه عصبی ثبت شد؛ اثر امتیازی خنثی"
-                    else -> " | شبکه عصبی به‌دلیل اختلاف/خروج از توزیع در امتیاز دخالت نکرد"
-                }
+                val influence = if (usablePanel) NeuralSignalAlignment.researchInfluence(
+                    technicalDirection = signal.direction,
+                    memberProbabilities = research!!.memberProbabilities,
+                    outOfDistribution = research.outOfDistribution,
+                    highDisagreement = uncertainty.highDisagreement
+                ) else NeuralSignalAlignment.ResearchInfluence(
+                    0, false, 0, 0, "پنل عصبی قابل استفاده نیست"
+                )
+                val neuralDelta = influence.scoreDelta
+                val neuralNote = " | دخالت مستقیم شورای عصبی ۱۰مدلی: " + influence.explanation +
+                    " (همسو " + influence.alignedVotes + "/۱۰، مخالف " + influence.opposedVotes + "/۱۰)"
                 signal.copy(
-                    confidence = (signal.confidence + neuralDelta).coerceIn(0, 95),
-                    score = (signal.score + neuralDelta).coerceIn(0, 100),
+                    direction = if (influence.veto) "NEUTRAL" else signal.direction,
+                    confidence = (signal.confidence + neuralDelta).coerceIn(0, if (influence.veto) 49 else 95),
+                    score = if (influence.veto) 0 else (signal.score + neuralDelta).coerceIn(0, 100),
                     reason = signal.reason + neuralNote,
                     neuralScore = rawDirectionScore,
                     neuralDirection = research?.predictedDirection ?: rawPredictedSide,
