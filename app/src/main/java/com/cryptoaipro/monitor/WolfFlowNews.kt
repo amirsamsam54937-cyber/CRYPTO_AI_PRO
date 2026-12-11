@@ -23,6 +23,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.security.MessageDigest
 import kotlin.math.abs
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -253,9 +254,31 @@ internal object WolfFlowNewsRepository {
             put("askDepthUsd", r.askDepthUsd); put("bidWallUsd", r.bidWallUsd)
             put("askWallUsd", r.askWallUsd); put("bookFresh", r.bookFresh)
         }) } }
-        val newsJson = JSONArray().apply { headlines.take(12).forEach { n -> put(org.json.JSONObject().apply {
+        val newsJson = JSONArray().apply { headlines.take(40).forEach { n -> put(org.json.JSONObject().apply {
             put("title", n.title); put("source", n.source); put("url", n.link); put("date", n.date); put("description", n.description)
         }) } }
+        // Persist source-attributed world/market knowledge as immutable evidence records.
+        // Headlines are context only; they are never treated as supervised trade labels.
+        headlines.take(40).forEach { article ->
+            val stable = listOf(article.link, article.title, article.date).joinToString("|")
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(stable.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            val payload = org.json.JSONObject().apply {
+                put("title", article.title.take(500))
+                put("source", article.source.take(120))
+                put("url", article.link.take(1200))
+                put("publishedAt", article.date.take(120))
+                put("summary", article.description.take(1800))
+                put("fetchedAt", refreshedAt)
+                put("category", if (article.source.contains("Federal Reserve", true) ||
+                    article.source.contains("ECB", true) || article.source.contains("BLS", true) ||
+                    article.source.contains("SEC", true)) "global_macro_regulatory" else "crypto_market")
+            }
+            runCatching {
+                ZoroPermanentKnowledgeLibrary.append(context, "world-news-$digest", "world_news", payload, refreshedAt)
+            }
+        }
         prefs.edit().putString("flow_reports", json.toString()).putString("flow_exchange", exchange)
             .putString("market_news", newsJson.toString()).putLong("market_news_updated_at", refreshedAt)
             .putString("auto_research", research?.first.orEmpty()).putString("auto_research_source", research?.second.orEmpty())
@@ -267,7 +290,8 @@ internal object WolfFlowNewsRepository {
     }
 
     suspend fun news(): List<MarketNewsItem> = withContext(Dispatchers.IO) {
-        // Prefer the multi-source public aggregator; retain independent RSS fallbacks.
+        // Fetch crypto headlines and independent primary-source macro/regulatory feeds.
+        // Never let one successful aggregator suppress central-bank or regulator updates.
         val aggregated = runCatching {
             val root = org.json.JSONObject(get("https://cryptocurrency.cv/api/news?limit=40"))
             val items = root.optJSONArray("articles") ?: root.optJSONArray("data") ?: root.optJSONArray("news") ?: JSONArray()
@@ -280,46 +304,59 @@ internal object WolfFlowNewsRepository {
                 val date = item.optString("pubDate").ifBlank { item.optString("publishedAt") }.ifBlank { item.optString("date") }
                 val description = item.optString("description").ifBlank { item.optString("summary") }
                 MarketNewsItem(title, source, link, date, description)
-            }.distinctBy { it.title.lowercase(Locale.US) }.take(30)
+            }
         }.getOrDefault(emptyList())
-        if (aggregated.isNotEmpty()) return@withContext aggregated
 
         val feeds = listOf(
-            "https://www.coindesk.com/arc/outboundfeeds/rss/",
-            "https://cointelegraph.com/rss"
+            "https://www.coindesk.com/arc/outboundfeeds/rss/" to "CoinDesk",
+            "https://cointelegraph.com/rss" to "Cointelegraph",
+            "https://www.federalreserve.gov/feeds/press_all.xml" to "Federal Reserve",
+            "https://www.ecb.europa.eu/rss/press.html" to "European Central Bank",
+            "https://www.sec.gov/news/pressreleases.rss" to "US SEC",
+            "https://www.bls.gov/feed/bls_latest.rss" to "US Bureau of Labor Statistics"
         )
-        feeds.flatMap { feed ->
-            runCatching {
-                val factory = DocumentBuilderFactory.newInstance()
-                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
-                factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-                val connection = (URL(feed).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 7000
-                    readTimeout = 9000
-                    setRequestProperty("User-Agent", "HopeHunter/2.40.0 Android")
-                    setRequestProperty("Accept", "application/rss+xml, application/xml")
-                }
-                try {
-                    require(connection.responseCode in 200..299) { "RSS HTTP " + connection.responseCode }
-                    val doc = connection.inputStream.use { factory.newDocumentBuilder().parse(it) }
-                    val nodes = doc.getElementsByTagName("item")
-                    (0 until minOf(nodes.length, 15)).mapNotNull { i ->
-                        val item = nodes.item(i)
-                        fun tag(name: String) = item.childNodes.let { children ->
-                            (0 until children.length).firstOrNull { children.item(it).nodeName.equals(name, true) }
-                                ?.let { children.item(it).textContent?.trim().orEmpty() }.orEmpty()
+        val rss = coroutineScope {
+            feeds.map { (feed, sourceName) ->
+                async(Dispatchers.IO) {
+                    runCatching {
+                        val factory = DocumentBuilderFactory.newInstance()
+                        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                        factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+                        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                        factory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
+                        val connection = (URL(feed).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 6500
+                            readTimeout = 8500
+                            setRequestProperty("User-Agent", "TENAXIS-WorldKnowledge/1.0 (Android)")
+                            setRequestProperty("Accept", "application/rss+xml, application/xml, text/xml")
                         }
-                        val title = tag("title")
-                        if (title.isBlank()) null else MarketNewsItem(
-                            title, if (feed.contains("coindesk")) "CoinDesk" else "Cointelegraph",
-                            tag("link"), tag("pubDate"), tag("description")
-                        )
-                    }
-                } finally { connection.disconnect() }
-            }.getOrDefault(emptyList())
-        }.distinctBy { it.title }.take(20)
+                        try {
+                            require(connection.responseCode in 200..299) { "RSS HTTP " + connection.responseCode }
+                            val doc = connection.inputStream.use { factory.newDocumentBuilder().parse(it) }
+                            val nodes = doc.getElementsByTagName("item")
+                            (0 until minOf(nodes.length, 20)).mapNotNull { i ->
+                                val item = nodes.item(i)
+                                fun tag(name: String) = item.childNodes.let { children ->
+                                    (0 until children.length).firstOrNull { children.item(it).nodeName.equals(name, true) }
+                                        ?.let { children.item(it).textContent?.trim().orEmpty() }.orEmpty()
+                                }
+                                val title = tag("title")
+                                if (title.isBlank()) null else MarketNewsItem(
+                                    title, sourceName, tag("link"), tag("pubDate"), tag("description")
+                                )
+                            }
+                        } finally { connection.disconnect() }
+                    }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten()
+        }
+
+        // Stable title/link de-duplication keeps multiple copies from inflating sentiment.
+        (aggregated + rss)
+            .filter { it.title.isNotBlank() }
+            .distinctBy { (it.link.ifBlank { it.title }).trim().lowercase(Locale.US) }
+            .take(60)
     }
 }
 
