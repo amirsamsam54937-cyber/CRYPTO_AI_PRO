@@ -183,9 +183,10 @@ internal fun applyWolfNeuralScoring(context: Context, signals: List<MarketSignal
                 }
             }.orEmpty()
             if (!pretrainedStatus.validatedForScoring) {
-                // Keep the neural network's independent research opinion visible and active
-                // for comparison, but never allow an unvalidated model to promote or alter
-                // the published live signal. This is a raw model vote, not a calibrated probability.
+                // The ensemble is not permitted to originate a trade direction. However, when
+                // all ten experts are present, in-distribution and coherent, their independent
+                // 1h/6h context now participates in the live signal's quality score with a
+                // deliberately small +/-2 point research cap. This is not a win probability.
                 val rawProbability = research?.upProbability
                 val rawDirectionScore = rawProbability?.let { (it * 100.0).toInt().coerceIn(1, 99) } ?: 50
                 val rawPredictedSide = when {
@@ -193,10 +194,35 @@ internal fun applyWolfNeuralScoring(context: Context, signals: List<MarketSignal
                     rawDirectionScore < 50 -> "SHORT_BIAS"
                     else -> "NEUTRAL"
                 }
+                val usablePanel = research != null && !research.outOfDistribution &&
+                    research.memberProbabilities.size == 10 && !uncertainty.highDisagreement &&
+                    (signal.direction == "LONG_BIAS" || signal.direction == "SHORT_BIAS")
+                val alignedVotes = if (!usablePanel) 0 else research!!.memberProbabilities.count { p ->
+                    if (signal.direction == "LONG_BIAS") p >= 0.55 else p <= 0.45
+                }
+                val opposedVotes = if (!usablePanel) 0 else research!!.memberProbabilities.count { p ->
+                    if (signal.direction == "LONG_BIAS") p <= 0.45 else p >= 0.55
+                }
+                val neuralStrength = rawProbability?.let { (maxOf(it, 1.0 - it) * 100.0).toInt() } ?: 50
+                val neuralDelta = if (usablePanel) NeuralSignalAlignment.experimentalConfidenceAdjustment(
+                    validated = false,
+                    alignedVotes = alignedVotes,
+                    opposedVotes = opposedVotes,
+                    neuralStrength = neuralStrength
+                ) else 0
+                val neuralNote = when {
+                    neuralDelta > 0 -> " | رأی ۱۰ شبکه عصبی همسو: +$neuralDelta امتیاز پژوهشی محدود"
+                    neuralDelta < 0 -> " | هشدار ۱۰ شبکه عصبی مخالف: $neuralDelta امتیاز پژوهشی محدود"
+                    usablePanel -> " | رأی شبکه عصبی ثبت شد؛ اثر امتیازی خنثی"
+                    else -> " | شبکه عصبی به‌دلیل اختلاف/خروج از توزیع در امتیاز دخالت نکرد"
+                }
                 signal.copy(
+                    confidence = (signal.confidence + neuralDelta).coerceIn(0, 95),
+                    score = (signal.score + neuralDelta).coerceIn(0, 100),
+                    reason = signal.reason + neuralNote,
                     neuralScore = rawDirectionScore,
                     neuralDirection = research?.predictedDirection ?: rawPredictedSide,
-                    neuralModelSource = "۱۰ شبکه عصبی • تحلیل کندل‌های بسته ۱ساعته و اندیکاتورهای چارت • افق ۶ساعت • آزمایشی تا اعتبارسنجی",
+                    neuralModelSource = "۱۰ شبکه عصبی • چارت ۱ساعته و افق ۶ساعت • اثر محدود پژوهشی تا اعتبارسنجی",
                     neuralMemberVotes = memberVotes,
                     neuralMemberProbabilities = research?.memberProbabilities.orEmpty(),
                     neuralUncertainty = uncertainty,
