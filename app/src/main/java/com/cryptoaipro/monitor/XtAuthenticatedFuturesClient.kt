@@ -165,7 +165,7 @@ internal class XtAuthenticatedFuturesClient(
                     connection.disconnect()
                     return@withContext request(
                         method, path, query, body, formBody,
-                        allowClockRetry = false,
+                        allowClockRetry = true,
                         allowLegacySignatureHeaderRetry = false,
                         signatureHeaderName = "validate-singature"
                     )
