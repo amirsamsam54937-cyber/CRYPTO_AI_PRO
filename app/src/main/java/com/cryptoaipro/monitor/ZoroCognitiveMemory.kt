@@ -60,6 +60,12 @@ internal object ZoroCognitiveMemory {
             put("tier", signal.signalTier)
         }
 
+        // Preserve the full learning observation in the permanent SQLite library before
+        // updating bounded UI caches. The stable event id prevents duplicate inserts on retries.
+        ZoroPermanentKnowledgeLibrary.append(
+            context, "signal-observation-" + signal.symbol + "-" + signal.tradeTimeframe + "-" + now,
+            "signal_observation", event, now
+        )
         short.put(event)
         episodes.put(JSONObject(event.toString()))
         trim(short, SHORT_LIMIT)

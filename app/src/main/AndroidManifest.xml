@@ -4,7 +4,8 @@
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
- <application android:allowBackup="false" android:label="wolfblack" android:icon="@drawable/ic_crypto_ai_logo" android:roundIcon="@drawable/ic_crypto_ai_logo"
+ <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+ <application android:allowBackup="false" android:label="TENAXIS" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
   android:theme="@android:style/Theme.Material.Light.NoActionBar"
   android:usesCleartextTraffic="false">
   <service
@@ -16,6 +17,15 @@
     android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
     android:value="User-enabled USDT-M futures market monitoring, live order execution, and open-position protection" />
   </service>
+  <receiver
+   android:name=".NexusServiceRecoveryReceiver"
+   android:enabled="true"
+   android:exported="false">
+   <intent-filter>
+    <action android:name="android.intent.action.BOOT_COMPLETED" />
+    <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+   </intent-filter>
+  </receiver>
   <activity android:name=".MainActivity" android:exported="true">
    <intent-filter>
     <action android:name="android.intent.action.MAIN" />

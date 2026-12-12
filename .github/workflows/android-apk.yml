@@ -1,9 +1,9 @@
-name: Build wolfblack APK
+name: Build TENAXIS APK
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: wolfblack-apk-${{ github.ref }}
+  group: tenaxis-apk-${{ github.ref }}
   cancel-in-progress: true
 on:
   workflow_dispatch:
@@ -24,6 +24,14 @@ on:
       - "tools/**"
       - ".github/workflows/android-apk.yml"
       - ".github/workflows/wolf-deep-learning.yml"
+  pull_request:
+    branches:
+      - "zoro-apex-unified-gen31"
+    paths:
+      - "app/**"
+      - "tools/**"
+      - ".github/workflows/android-apk.yml"
+      - ".github/workflows/wolf-deep-learning.yml"
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -38,16 +46,16 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Restore verified XT-only neural bundle from completed training
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/zoro-apex-unified-gen31' }}
+        if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/zoro-apex-unified-gen31' || github.ref == 'refs/heads/wolfblack-unified-brain-gen1')) || (github.event_name == 'pull_request' && github.head_ref == 'wolfblack-unified-brain-gen1') }}
         uses: actions/download-artifact@v4
         with:
           name: ZORO-745K-XT-TRAINING-DATA
           path: /tmp/zoro-verified-bundle
           repository: ${{ github.repository }}
-          run-id: 45068487778
+          run-id: 46232858452
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Install previously verified XT corpus and ten-model bundle
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/zoro-apex-unified-gen31' }}
+        if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/zoro-apex-unified-gen31' || github.ref == 'refs/heads/wolfblack-unified-brain-gen1')) || (github.event_name == 'pull_request' && github.head_ref == 'wolfblack-unified-brain-gen1') }}
         run: |
           set -euo pipefail
           ASSETS=app/src/main/assets
@@ -116,6 +124,7 @@ jobs:
           assert d["samples"] >= 10000, "Insufficient real labeled samples"
           wf=d["walk_forward"]
           cross=d["cross_symbol_holdout"]
+          policy=d.get("signal_policy",{})
           validated = (
               e["ensemble_balanced_accuracy"] >= 0.52
               and e["ensemble_log_loss"] < e["prevalence_baseline_log_loss"]
@@ -123,6 +132,16 @@ jobs:
               and e["ensemble_brier_score"] < e["prevalence_baseline_brier_score"]
               and e["ensemble_roc_auc"] >= 0.55
               and e["ensemble_expected_calibration_error"] <= 0.10
+              and policy.get("enabled") is True
+              and policy.get("calibration_samples",0) >= 300
+              and policy.get("selected_samples",0) >= 300
+              and policy.get("balanced_accuracy",0) >= 0.99
+              and policy.get("selective_accuracy",0) >= 0.99
+              and e.get("signals_emitted",0) >= 100
+              and e.get("signal_coverage",0) >= 0.005
+              and e.get("selective_test_gate_passed") is True
+              and e.get("selective_accuracy",0) >= 0.99
+              and e.get("selective_balanced_accuracy",0) >= 0.99
               and wf.get("status") == "evaluated"
               and wf.get("fold_count",0) >= 3
               and wf.get("mean_balanced_accuracy",0) >= 0.50
@@ -194,6 +213,23 @@ jobs:
               assert header=="exchange,symbol,timeframe,timestamp,open,high,low,close,volume"
           print("Verified release bundle: XT-only real corpus + ten neural specialists; scoring permission is determined separately by holdout validation.")
           PY
+      - name: Restore complete uncompressed market corpus for TENAXIS APK
+        run: |
+          set -euo pipefail
+          ASSETS=app/src/main/assets
+          if [ -s "$ASSETS/market_seed.csv.gz" ]; then
+            gzip -dc "$ASSETS/market_seed.csv.gz" > "$ASSETS/market_seed.csv"
+            rm "$ASSETS/market_seed.csv.gz"
+          fi
+          test -s "$ASSETS/market_seed.csv"
+          python3 - <<'PY'
+          import csv, pathlib
+          path=pathlib.Path("app/src/main/assets/market_seed.csv")
+          with path.open(newline="",encoding="utf-8") as handle:
+              rows=sum(1 for _ in csv.DictReader(handle))
+          assert rows >= 898920, f"Full market corpus is incomplete: {rows}"
+          print(f"Retained {rows:,} historical XT candles in uncompressed CSV form.")
+          PY
       - name: Verify mandatory offline neural bundle before every APK build
         run: |
           set -euo pipefail
@@ -205,7 +241,7 @@ jobs:
           model=json.loads((p/"wolf_pretrained_ensemble.json").read_text())
           manifest=json.loads((p/"wolf_corpus_manifest.json").read_text())
           report=json.loads((p/"wolf_model_training_report.json").read_text())
-          assert model.get("format")=="amir-wolf-ensemble-v2" and len(model.get("members",[]))==10
+          assert model.get("format") in {"amir-wolf-ensemble-v2","amir-wolf-ensemble-v3"} and len(model.get("members",[]))==10
           assert len(model.get("metrics",[]))==10
           regime_audit=model.get("regime_diagnostics",{})
           expected_regimes={"high_volatility","low_volatility","trend_up","trend_down","range"}
@@ -320,7 +356,7 @@ jobs:
           python3 - <<'PY'
           import json, zipfile
           apk="app/build/outputs/apk/debug/app-debug.apk"
-          required=("assets/wolf_pretrained_ensemble.json","assets/wolf_corpus_manifest.json","assets/wolf_model_training_report.json")
+          required=("assets/wolf_pretrained_ensemble.json","assets/wolf_corpus_manifest.json","assets/wolf_model_training_report.json","assets/market_seed.csv")
           with zipfile.ZipFile(apk) as z:
               names=set(z.namelist())
               for name in required:
@@ -329,13 +365,19 @@ jobs:
               manifest=json.loads(z.read(required[1]))
               assert len(model.get("members",[]))==10
               assert manifest.get("rows",0)>=898920 and manifest.get("source_exchanges")==["XT"]
+              packaged_assets=[name for name in names if name.startswith("assets/")]
+              compressed=[name for name in packaged_assets if z.getinfo(name).compress_type != zipfile.ZIP_STORED]
+              assert not compressed, f"Assets must remain uncompressed inside APK: {compressed}"
+              with z.open("assets/market_seed.csv") as stream:
+                  rows=sum(1 for _ in stream)-1
+              assert rows >= 898920, f"APK contains only {rows} market rows"
           print("APK package check passed: all neural assets and 10 models are present.")
           PY
       - name: Upload build diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: wolfblack-1.0.0-build-diagnostics
+          name: TENAXIS-1.0.4-build-diagnostics
           path: |
             build.log
             apk-metadata.txt
@@ -344,7 +386,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: wolfblack-1.0.0-APK
+          name: TENAXIS-1.0.4-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

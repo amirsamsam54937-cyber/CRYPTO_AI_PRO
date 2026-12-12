@@ -50,6 +50,16 @@ class DynamicTradingPolicyTest {
         assertNull(DynamicTradingPolicy.evaluate(strongLong().copy(neuralValidated = false), 1_000.0, 900.0, 100.0, 98.0))
     }
 
+    @Test fun paperOnlyModeCanUseTechnicalConsensusWithoutUnvalidatedNeuralVote() {
+        val input = strongLong().copy(
+            neuralValidated = false,
+            neuralUpProbability = 0.5,
+            neuralDisagreement = 0.0,
+            useNeuralEvidence = false
+        )
+        assertNotNull(DynamicTradingPolicy.evaluate(input, 10.0, 10.0, 100.0, 98.0))
+    }
+
     @Test fun neuralContradictionBlocksLongAndShort() {
         assertNull(DynamicTradingPolicy.evaluate(strongLong().copy(neuralUpProbability = 0.43), 1_000.0, 900.0, 100.0, 98.0))
         val short = strongLong().copy(direction = "SHORT_BIAS", consensusDirection = "SHORT_BIAS",
@@ -85,6 +95,20 @@ class DynamicTradingPolicyTest {
         assertNull(DynamicTradingPolicy.evaluate(strongLong().copy(peakDrawdownPercent = 8.0), 1_000.0, 900.0, 100.0, 98.0))
         assertNotNull(DynamicTradingPolicy.evaluate(strongLong().copy(peakDrawdownPercent = 7.99), 1_000.0, 900.0, 100.0, 98.0))
         assertNull(DynamicTradingPolicy.evaluate(strongLong().copy(peakDrawdownPercent = Double.NaN), 1_000.0, 900.0, 100.0, 98.0))
+    }
+
+    @Test fun profitLockLadderSecuresMoreAsRewardMultipleGrows() {
+        val twoR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 104.0, 98.0, 2.0, 0.2)
+        val threeR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 106.0, 98.0, 2.0, 0.2)
+        val fourR = DynamicTradingPolicy.trailStop("LONG_BIAS", 100.0, 108.0, 98.0, 2.0, 0.2)
+        assertTrue(twoR >= 101.0)
+        assertTrue(threeR >= 102.5)
+        assertTrue(fourR >= 104.0)
+
+        val shortTwoR = DynamicTradingPolicy.trailStop("SHORT_BIAS", 100.0, 96.0, 102.0, 2.0, 0.2)
+        val shortThreeR = DynamicTradingPolicy.trailStop("SHORT_BIAS", 100.0, 94.0, 102.0, 2.0, 0.2)
+        assertTrue(shortTwoR <= 99.0)
+        assertTrue(shortThreeR <= 97.5)
     }
 
     @Test fun trailingStopOnlyTightensAndWaitsForOneR() {
