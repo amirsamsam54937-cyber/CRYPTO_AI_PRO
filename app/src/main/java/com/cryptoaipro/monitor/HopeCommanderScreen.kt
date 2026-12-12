@@ -36,16 +36,17 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.max
 import kotlin.math.min
 
-private val HGold = Color(0xFFC9A45B)
-private val HGoldBright = Color(0xFFF1D78A)
-private val HInk = Color(0xFF030303)
-private val HPanel = Color(0xFF0B0B0B)
-private val HPanel2 = Color(0xFF15120A)
-private val HMint = Color(0xFF43E0A0)
-private val HRed = Color(0xFFFF6474)
-private val HMuted = Color(0xFFB2A58B)
-private val HBlue = Color(0xFFD6A93E)
-private val HPurple = Color(0xFFB78A38)
+// Shared Obsidian Aurora commander palette: mineral graphite, arctic mint and warm copper.
+private val HGold = Color(0xFFFFC979)
+private val HGoldBright = Color(0xFFFFE0A8)
+private val HInk = Color(0xFF080D0F)
+private val HPanel = Color(0xFF111A1D)
+private val HPanel2 = Color(0xFF182528)
+private val HMint = Color(0xFF43E0B8)
+private val HRed = Color(0xFFFF6B70)
+private val HMuted = Color(0xFF91A2A5)
+private val HBlue = Color(0xFFC5F5EA)
+private val HPurple = Color(0xFFE0A66B)
 
 @Composable
 fun HopeCommanderBrain(modifier: Modifier = Modifier) {
@@ -56,7 +57,7 @@ fun HopeCommanderBrain(modifier: Modifier = Modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
         val r = size.minDimension * .34f
-        drawCircle(Color(0x44D8B96E), r * 1.65f * pulse, Offset(cx, cy))
+        drawCircle(Color(0x443FE0B8), r * 1.65f * pulse, Offset(cx, cy))
         drawCircle(HGold.copy(alpha = .9f), r * 1.28f, Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
         drawCircle(HGold.copy(alpha = .42f), r, Offset(cx, cy), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
         for (i in 0 until 24) {
