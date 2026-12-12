@@ -1948,11 +1948,15 @@ private fun SignalLevelsChart(signal: MarketSignal) {
         }
         ZoroLiquidityMapEngine.analyze(rows)
     }
+    val marketSense = remember(signal.symbol, selectedTimeframe, candles.lastOrNull()?.getOrNull(5)) {
+        TenaxisMarketSenseEngine.analyze(candles)
+    }
     val prices = (candles.flatMap { listOf(it[1], it[2]) } + listOf(
         signal.entry, signal.stop, signal.tp1, signal.tp2, signal.tp3, signal.price,
         marketReader.poc ?: Double.NaN, marketReader.valueLow ?: Double.NaN,
         marketReader.valueHigh ?: Double.NaN
-    ) + advancedLevels.map { it.price }).filter { it.isFinite() && it > 0.0 }
+    ) + advancedLevels.map { it.price } +
+        marketSense.clusters.map { it.price } + marketSense.roundLevels).filter { it.isFinite() && it > 0.0 }
     val rawLow = prices.minOrNull() ?: signal.price * 0.98
     val rawHigh = prices.maxOrNull() ?: signal.price * 1.02
     val pad = (rawHigh - rawLow).coerceAtLeast(signal.price * 0.001) * 0.1
@@ -2077,6 +2081,13 @@ private fun SignalLevelsChart(signal: MarketSignal) {
                     val tint = if (pool.side == ZoroLiquidityMapEngine.Side.BUY_SIDE) Red else Green
                     level(pool.price, tint.copy(alpha = 0.8f), 1.2f, true)
                 }
+                marketSense.clusters.take(10).forEach { cluster ->
+                    val tint = if (cluster.side.startsWith("بالای")) Red else Green
+                    val major = cluster.sizeClass == "بزرگ"
+                    level(cluster.price, tint.copy(alpha = if (major) 0.95f else 0.58f),
+                        if (major) 2.0f else 1.0f, true)
+                }
+                marketSense.roundLevels.forEach { level(it, Color(0xFFB6A16B).copy(alpha = 0.45f), 0.8f, true) }
                 if (selectedTimeframe == "5m") {
                     level(signal.technical.ema20, Gold, 1.4f)
                     level(signal.technical.vwap, Color(0xFF69B8E8), 1.3f, true)
@@ -2112,6 +2123,28 @@ private fun SignalLevelsChart(signal: MarketSignal) {
             Text("سناریوی صعودی: " + marketReader.bullishScenario, color = Green, fontSize = 8.sp, lineHeight = 12.sp)
             Text("سناریوی نزولی: " + marketReader.bearishScenario, color = Red, fontSize = 8.sp, lineHeight = 12.sp)
             if (liquiditySnapshot.pools.isNotEmpty()) Text("خطوط نقدینگی: خوشه‌های احتمالی حدضرر بالای سقف‌ها و زیر کف‌ها • " + liquiditySnapshot.summary, color = Gold, fontSize = 8.sp, lineHeight = 12.sp)
+            if (marketSense.available) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SmallStat("ترس محاسباتی", "${marketSense.fearIndex}/100", if (marketSense.fearIndex >= 60) Red else Muted)
+                    SmallStat("طمع محاسباتی", "${marketSense.greedIndex}/100", if (marketSense.greedIndex >= 60) Green else Muted)
+                    SmallStat("حالت بازار", marketSense.state, Gold)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    SmallStat("فشار خریدار", "${marketSense.buyerPressure}%", Green)
+                    SmallStat("فشار فروشنده", "${marketSense.sellerPressure}%", Red)
+                    SmallStat("استخرها", marketSense.clusters.size.toString(), Blue)
+                }
+                Text("حسگر نوسان: ${marketSense.volatilityState} • ${marketSense.compression}", color = Gold, fontSize = 8.sp)
+                Text("جذب سفارش احتمالی: ${marketSense.absorption}", color = Blue, fontSize = 8.sp, lineHeight = 12.sp)
+                Text("شکار نقدینگی: ${marketSense.sweep}", color = Gold, fontSize = 8.sp, lineHeight = 12.sp)
+                Text("آبشار اهرمی: ${marketSense.liquidationCascade}", color = Red, fontSize = 8.sp, lineHeight = 12.sp)
+                Text(marketSense.interpretation, color = Color.White, fontSize = 9.sp, lineHeight = 13.sp)
+                marketSense.clusters.take(5).forEach { cluster ->
+                    Text("${cluster.sizeClass} • ${cluster.side} • ${formatPrice(cluster.price)} • قدرت ${cluster.strength}/100 • ${String.format(java.util.Locale.US, "%.2f", cluster.distancePct)}٪ فاصله",
+                        color = if (cluster.side.startsWith("بالای")) Red else Green, fontSize = 8.sp)
+                }
+                Text("خطوط طلایی کم‌رنگ: سطوح روانی قیمت؛ خطوط قرمز/سبز ضخیم‌تر: خوشه‌های بزرگ‌تر نقدینگی تخمینی.", color = Muted, fontSize = 8.sp)
+            }
             Text("حمایت/مقاومت، EMA20، VWAP، ورود، حد ضرر و اهداف از تحلیل داخلی نمایش داده می‌شوند. برچسب BOS فقط در صورت عبور قیمت بسته‌شدن از آخرین پیوت نمایش داده می‌شود. خطوط روند از پیوت‌های تأییدشده ترسیم می‌شوند.", color = Muted, fontSize = 8.sp, lineHeight = 12.sp)
             if (signal.timeframeAnalysis.isNotEmpty()) {
                 Text("خوانش مستقل همه تایم‌فریم‌های XT • وزن بیشتر برای تایم‌فریم‌های بالاتر", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
