@@ -78,15 +78,15 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-// TENAXIS visual system: graphite forest, warm copper, mint execution accents; no layout compression.
-private val Navy = Color(0xFF070707)
-private val Panel = Color(0xFF121212)
-private val Muted = Color(0xFFAAA49A)
-val Green = Color(0xFF39D6A0)
-private val Red = Color(0xFFFF626F)
-private val Blue = Color(0xFFE4D5B5)
-private val Purple = Color(0xFFC8A66A)
-private val Gold = Color(0xFFE2B65C)
+// TENAXIS Obsidian Aurora design system: deep graphite, mineral surfaces, arctic-mint signals and restrained copper.
+private val Navy = Color(0xFF080D0F)
+private val Panel = Color(0xFF121B1E)
+private val Muted = Color(0xFF91A2A5)
+val Green = Color(0xFF43E0B8)
+private val Red = Color(0xFFFF6B70)
+private val Blue = Color(0xFFC5F5EA)
+private val Purple = Color(0xFFE0A66B)
+private val Gold = Color(0xFFFFC979)
 
 data class MarketSignal(
     val symbol: String, val price: Double, val change: Double, val volume: Double,
@@ -678,7 +678,7 @@ fun CryptoMonitorScreen() {
         Scaffold(
             containerColor = Navy,
             bottomBar = {
-                NavigationBar(containerColor = Color(0xFF090909), contentColor = Color.White) {
+                NavigationBar(containerColor = Color(0xFF0B1215), contentColor = Color(0xFFE8F2F1)) {
                     listOf("فرمانده", "بازار", "قدرت سیگنال", "دفترچه", "تنظیمات").forEach { entry ->
                         NavigationBarItem(
                             selected = selectedTab == entry,
@@ -688,7 +688,7 @@ fun CryptoMonitorScreen() {
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = Gold,
                                 selectedTextColor = Gold,
-                                indicatorColor = Color(0xFF332713),
+                                indicatorColor = Color(0xFF173B37),
                                 unselectedIconColor = Muted,
                                 unselectedTextColor = Muted
                             )
@@ -699,7 +699,7 @@ fun CryptoMonitorScreen() {
         ) { innerPadding ->
             Box(Modifier.fillMaxSize().padding(innerPadding)) {
                 Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0xF2050505), Color(0xFF080808), Color(0xFF050505)))
+                    Brush.verticalGradient(listOf(Color(0xFF080D0F), Color(0xFF0B1417), Color(0xFF070B0D)))
                 ))
                 Column(Modifier.fillMaxSize()) {
                 if (selectedTab !in setOf("خانه", "فرمانده")) {
@@ -708,16 +708,16 @@ fun CryptoMonitorScreen() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selectedTab != "خانه") TextButton(onClick = { selectedTab = "خانه" }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("‹ بازگشت", color = Blue, fontSize = 11.sp) }
-                        Text("T", color = Gold, fontSize = 36.sp, fontWeight = FontWeight.Black,
+                        Text("✦", color = Green, fontSize = 29.sp, fontWeight = FontWeight.Black,
                             modifier = Modifier.width(44.dp), textAlign = TextAlign.Center)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("TENAXIS", color = Color(0xFFF5E7C2), fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
-                            Text("AI TRADING TERMINAL", color = Gold, fontSize = 8.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold)
+                            Text("TENAXIS", color = Color(0xFFE8F4F1), fontSize = 18.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
+                            Text("OBSIDIAN  /  INTELLIGENCE TERMINAL", color = Green, fontSize = 8.sp, letterSpacing = 1.25.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("TENAXIS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Surface(color = Color(0xFF17130A),
+                            Surface(color = Color(0xFF10201F),
                                 shape = RoundedCornerShape(20.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.38f))) {
                                 Text(if (loading) "● در حال اسکن" else "● $selectedExchange",
