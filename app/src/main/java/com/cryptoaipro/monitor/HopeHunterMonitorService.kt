@@ -208,6 +208,16 @@ class HopeHunterMonitorService : Service() {
                             "INFO",
                             "cycle=${mind.cycles}; phase=${mind.phase}; evidence=${mind.evidenceCount}; closed=${mind.closedOutcomes}; hypothesis=${mind.currentHypothesis}"
                         )
+                        val goalWork = NexusGoalExecutor.pursue(
+                            this@HopeHunterMonitorService, mind, scoredSignals, outcomeSnapshot.records
+                        )
+                        ZoroDiagnostics.record(
+                            this@HopeHunterMonitorService,
+                            "NEXUS Goal Progress",
+                            "INFO",
+                            "phase=${goalWork.phase}; skipped=${goalWork.skipped}; action=${goalWork.action}; " +
+                                "researchSources=${goalWork.researchSources}; knowledge=${goalWork.knowledgeItems}"
+                        )
                     }.onFailure { mindError ->
                         ZoroDiagnostics.record(
                             this@HopeHunterMonitorService,
