@@ -302,9 +302,12 @@ def main():
         return np.asarray(combined,dtype=float),regimes
     calibration_ensemble,calibration_regimes=combine_by_regime(X_cal,calibration_probabilities)
     ensemble,test_regimes=combine_by_regime(X_test,test_probabilities)
+    # Aim for >=99% class-balanced selective accuracy, not a cosmetic headline.
+    # If calibration cannot support this with at least 300 observations, fail closed.
     signal_policy=select_abstention_threshold(
         y_cal.astype(int).tolist(),calibration_ensemble.tolist(),
-        min_samples=100,minimum_balanced_accuracy=0.52)
+        candidates=(0.80,0.85,0.90,0.92,0.95,0.97,0.98,0.99,0.995,0.999),
+        min_samples=300,minimum_balanced_accuracy=0.99)
     confidence=np.maximum(ensemble,1.0-ensemble)
     emitted=confidence>=float(signal_policy["threshold"])
     selected_y=y_test[emitted]
@@ -328,8 +331,13 @@ def main():
         "signal_coverage":round(float(emitted.mean()),4),
         "signals_emitted":int(emitted.sum()),
         "selective_accuracy":round(selective_accuracy,4) if selective_accuracy is not None else None,
-        "selective_balanced_accuracy":round(selective_balanced_accuracy,4) if selective_balanced_accuracy is not None else None}
-    output={"format":"amir-wolf-ensemble-v2","trained_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
+        "selective_balanced_accuracy":round(selective_balanced_accuracy,4) if selective_balanced_accuracy is not None else None,
+        "selective_test_gate_passed":bool(
+            len(selected_y)>=100 and selective_accuracy is not None and selective_accuracy>=0.99 and
+            selective_balanced_accuracy is not None and selective_balanced_accuracy>=0.99 and
+            float(emitted.mean())>=0.005
+        )}
+    output={"format":"amir-wolf-ensemble-v3","trained_at_utc":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime()),
         "interval":INTERVAL,"horizon_bars":HORIZON,"feature_names":FEATURE_NAMES,
         "regime_diagnostics":{"method":"deterministic_feature_thresholds","regimes":["high_volatility","low_volatility","trend_up","trend_down","range"],"per_specialist_final_test_metrics":True,"min_samples_per_regime":30,"calibration":regime_calibration,"runtime_weighting_enabled":False},
         "target_definition":"future_return_6h_up_vs_down_neutral_band_excluded",

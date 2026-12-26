@@ -14,6 +14,20 @@ class ZoroStrategyLabTest {
         assertEquals(0.15, costs.roundTripCostPct, 1e-9)
     }
 
+    @Test fun durationBasedFundingMatchesEightHourIntervals() {
+        val durationCosts = ZoroStrategyLab.CostModel(
+            feePerSidePct = 0.06,
+            slippagePerSidePct = 0.05,
+            fundingPctPerRoundTrip = 0.0,
+            fundingPctPer8h = 0.01
+        )
+        val oneEightHourTrade = ZoroStrategyLab.ClosedTrade("A", 0L, 8L * 60L * 60L * 1000L, 1.0)
+        val twoEightHourTrade = oneEightHourTrade.copy(closedAt = 16L * 60L * 60L * 1000L)
+        val results = ZoroStrategyLab.applyCosts(listOf(oneEightHourTrade, twoEightHourTrade), durationCosts)
+        assertEquals(0.23, results[0].costPct, 1e-9)
+        assertEquals(0.24, results[1].costPct, 1e-9)
+    }
+
     @Test fun costsAreSubtractedFromEveryTrade() {
         val trade = ZoroStrategyLab.ClosedTrade("A", 1, 2, 0.20)
         val result = ZoroStrategyLab.applyCosts(listOf(trade), costs).single()

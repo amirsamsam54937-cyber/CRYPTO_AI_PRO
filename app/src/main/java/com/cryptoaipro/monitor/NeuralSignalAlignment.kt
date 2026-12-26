@@ -5,11 +5,59 @@ package com.cryptoaipro.monitor
  * The model's label is future price direction, not probability that the technical signal wins.
  */
 internal object NeuralSignalAlignment {
+    data class ResearchInfluence(
+        val scoreDelta: Int,
+        val veto: Boolean,
+        val alignedVotes: Int,
+        val opposedVotes: Int,
+        val explanation: String
+    )
+
     /**
-     * Unvalidated outputs may only provide a small research assist when all ten
-     * experts are present and the panel is internally coherent. A validated model
-     * may contribute more, but disagreement always reduces its weight.
+     * Bounded, direct participation for the ten-member research panel.
+     * The current 1h/6h model is not validated for trading, so it may modestly
+     * strengthen/weaken an existing technical candidate and may veto only an
+     * exceptionally strong opposing panel. It can never originate a direction.
      */
+    fun researchInfluence(
+        technicalDirection: String,
+        memberProbabilities: List<Double>,
+        outOfDistribution: Boolean,
+        highDisagreement: Boolean
+    ): ResearchInfluence {
+        if (technicalDirection !in setOf("LONG_BIAS", "SHORT_BIAS") ||
+            memberProbabilities.size != 10 ||
+            memberProbabilities.any { !it.isFinite() || it !in 0.0..1.0 } ||
+            outOfDistribution || highDisagreement
+        ) return ResearchInfluence(0, false, 0, 0, "پنل عصبی ناقص، نامطمئن یا خارج از توزیع است")
+
+        val isLong = technicalDirection == "LONG_BIAS"
+        val aligned = memberProbabilities.count { if (isLong) it >= 0.58 else it <= 0.42 }
+        val opposed = memberProbabilities.count { if (isLong) it <= 0.42 else it >= 0.58 }
+        val mean = memberProbabilities.average()
+        val strongOpposition = if (isLong) mean <= 0.38 else mean >= 0.62
+
+        return when {
+            opposed >= 9 && strongOpposition ->
+                ResearchInfluence(-4, true, aligned, opposed,
+                    "۹ یا ۱۰ متخصص با قدرت بالا مخالف جهت فنی‌اند؛ سیگنال متوقف شد")
+            aligned >= 8 ->
+                ResearchInfluence(3, false, aligned, opposed,
+                    "حداقل ۸ متخصص عصبی با جهت فنی همسو هستند؛ تقویت محدود")
+            opposed >= 8 ->
+                ResearchInfluence(-3, false, aligned, opposed,
+                    "حداقل ۸ متخصص عصبی مخالف جهت فنی‌اند؛ تضعیف محدود")
+            aligned >= 7 ->
+                ResearchInfluence(1, false, aligned, opposed,
+                    "اکثریت نسبی متخصصان عصبی همسو هستند")
+            opposed >= 7 ->
+                ResearchInfluence(-2, false, aligned, opposed,
+                    "اکثریت نسبی متخصصان عصبی مخالف‌اند")
+            else -> ResearchInfluence(0, false, aligned, opposed,
+                "اجماع عصبی برای اثرگذاری کافی نیست")
+        }
+    }
+
     fun influenceWeight(validated: Boolean, memberCount: Int, highDisagreement: Boolean): Double {
         if (memberCount != 10) return 0.0
         return when {
@@ -32,7 +80,6 @@ internal object NeuralSignalAlignment {
             alignedVotes >= 6 -> 2
             else -> -2
         }
-        // Before holdout validation, influence is deliberately capped to +/-2 points.
         if (neuralStrength < 55) return 0
         return when {
             alignedVotes >= 8 -> 2
@@ -61,7 +108,6 @@ internal object NeuralSignalAlignment {
         require(technicalConfidence in 0..100)
         require(modelWeight in 0.0..0.25)
         val predicted = predictedDirection(probabilityUp)
-        // A neutral model abstains; it must not dilute a valid technical signal.
         if (predicted == "NEUTRAL") return technicalConfidence
         val strength = (maxOf(probabilityUp, 1.0 - probabilityUp) * 100.0)
             .toInt().coerceIn(50, 99)

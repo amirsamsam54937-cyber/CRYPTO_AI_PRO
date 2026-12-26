@@ -192,10 +192,15 @@ internal object HopeLivingBrain {
 internal fun HopeLivingBrainPanel(context: Context, onIntervalChanged: (Int) -> Unit = {}) {
     var status by remember { mutableStateOf(HopeLivingBrain.status(context)) }
     var mind by remember { mutableStateOf(NexusAutonomousMind.status(context)) }
+    var lastGoalAction by remember {
+        mutableStateOf(NexusGoalExecutor.recentActions(context, 1).firstOrNull() ?: "در انتظار اجرای نخستین هدف")
+    }
     LaunchedEffect(context) {
         while (true) {
             status = HopeLivingBrain.status(context)
             mind = NexusAutonomousMind.status(context)
+            lastGoalAction = NexusGoalExecutor.recentActions(context, 1).firstOrNull()
+                ?: "در انتظار اجرای نخستین هدف"
             delay(5000)
         }
     }
@@ -223,6 +228,7 @@ internal fun HopeLivingBrainPanel(context: Context, onIntervalChanged: (Int) -> 
                     Text(mind.awareness, color = Color(0xFFE3E9E5), fontSize = 10.sp, lineHeight = 14.sp)
                     Text(mind.currentHypothesis, color = Color(0xFFB5F36B), fontSize = 9.sp, lineHeight = 13.sp)
                     Text("هدف بعدی: ${mind.nextGoal}", color = Color(0xFFE3E9E5), fontSize = 9.sp, lineHeight = 13.sp)
+                    Text("اقدام مستقل اخیر: $lastGoalAction", color = Color(0xFFB5F36B), fontSize = 9.sp, lineHeight = 13.sp)
                     Text("حافظه اپیزودیک: ${mind.memoryCount} چرخه ثبت‌شده", color = muted, fontSize = 9.sp)
                     Text("نقد خودکار شواهد: ${mind.selfCritique}", color = Color(0xFFE3E9E5), fontSize = 9.sp, lineHeight = 13.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

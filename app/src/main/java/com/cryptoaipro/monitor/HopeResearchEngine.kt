@@ -228,14 +228,23 @@ internal object HopeResearchEngine {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(LAST_REFRESH, 0L) < REFRESH_MS) return 0
-        val researchTopics = topics.ifEmpty {
+        val adaptiveTopics = topics.ifEmpty {
             listOf(
                 "official XT USDT-M perpetual futures contract specifications order quantity tick size funding API documentation",
                 "cryptocurrency futures market structure liquidity order book open interest funding rate research",
                 "quantitative trading walk forward validation data leakage transaction costs slippage risk management",
                 "cryptocurrency global market capitalization altcoin breadth bitcoin dominance stablecoin dominance methodology"
             )
-        }.distinct().take(8)
+        }
+        // Rotate through the source-backed curriculum every six-hour research cycle.
+        // Four adaptive topics are retained; four curriculum topics broaden coverage over time.
+        val curriculum = ZoroTradingCurriculum.researchQueries()
+        val rotation = if (curriculum.isEmpty()) 0 else
+            ((now / REFRESH_MS) % curriculum.size).toInt()
+        val curriculumSlice = (0 until minOf(4, curriculum.size)).map { offset ->
+            curriculum[(rotation + offset) % curriculum.size]
+        }
+        val researchTopics = (adaptiveTopics.take(4) + curriculumSlice).distinct().take(8)
         var completed = 0
         for (topic in researchTopics) {
             runCatching { search(context, topic) }.onSuccess { if (it.isNotEmpty()) completed++ }

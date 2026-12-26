@@ -14,12 +14,15 @@ internal object ZoroStrategyLab {
         /** One-way expected slippage in percent of notional. */
         val slippagePerSidePct: Double,
         /** Total funding cost in percent of notional for the complete holding period. */
-        val fundingPctPerRoundTrip: Double = 0.0
+        val fundingPctPerRoundTrip: Double = 0.0,
+        /** Funding reserve charged per 8-hour interval; when set, duration drives the cost. */
+        val fundingPctPer8h: Double? = null
     ) {
         init {
             require(feePerSidePct.isFinite() && feePerSidePct >= 0.0)
             require(slippagePerSidePct.isFinite() && slippagePerSidePct >= 0.0)
             require(fundingPctPerRoundTrip.isFinite() && fundingPctPerRoundTrip >= 0.0)
+            require(fundingPctPer8h == null || (fundingPctPer8h.isFinite() && fundingPctPer8h >= 0.0))
         }
 
         val roundTripCostPct: Double
@@ -74,7 +77,15 @@ internal object ZoroStrategyLab {
         require(trades.all { it.explicitCostPct == null ||
             (it.explicitCostPct.isFinite() && it.explicitCostPct >= 0.0) })
         return trades.sortedBy { it.closedAt }.map {
-            val cost = it.explicitCostPct ?: costs.roundTripCostPct
+            val durationHours = (it.closedAt - it.openedAt).coerceAtLeast(0L) / 3_600_000.0
+            val fundingCost = costs.fundingPctPer8h?.let { ratePer8h ->
+                ratePer8h * (durationHours / 8.0)
+            } ?: costs.fundingPctPerRoundTrip
+            val cost = it.explicitCostPct ?: (
+                costs.feePerSidePct * 2.0 +
+                    costs.slippagePerSidePct * 2.0 +
+                    fundingCost
+                )
             TradeResult(it.strategyId, it.openedAt, it.closedAt, it.grossReturnPct, cost,
                 it.grossReturnPct - cost)
         }
@@ -156,13 +167,17 @@ internal object ZoroStrategyLab {
         }
     }
 
-    /** Conservative ranking: out-of-sample expectancy and drawdown dominate win rate. */
+    /**
+     * Candidate selection uses TRAIN data only. The final chronological 30% is a blind
+     * promotion gate and must never rank candidates; otherwise a large parameter tournament
+     * would overfit its own holdout through repeated comparisons.
+     */
     fun rank(walkForward: WalkForward): Double {
-        val test = walkForward.test
-        if (test.tradeCount == 0) return Double.NEGATIVE_INFINITY
-        val pf = if (test.profitFactor.isFinite()) test.profitFactor.coerceAtMost(3.0) else 3.0
-        val score = test.expectancyPct * 12.0 + (pf - 1.0) * 8.0 -
-            test.maxDrawdownPct * 0.8 + (test.winRatePct - 50.0) * 0.05
+        val train = walkForward.train
+        if (train.tradeCount == 0) return Double.NEGATIVE_INFINITY
+        val pf = if (train.profitFactor.isFinite()) train.profitFactor.coerceAtMost(3.0) else 3.0
+        val score = train.expectancyPct * 12.0 + (pf - 1.0) * 8.0 -
+            train.maxDrawdownPct * 0.8 + (train.winRatePct - 50.0) * 0.05
         return if (walkForward.eligibleForPaperForwardTest) score else score - 1000.0
     }
 

@@ -334,7 +334,9 @@ def select_abstention_threshold(
 
     A prediction is emitted only when max(P(up), P(down)) clears the threshold.
     Among thresholds meeting minimum sample and balanced-accuracy requirements,
-    select the one with greatest coverage. If none qualifies, fail closed (WAIT).
+    select the one with greatest coverage. Balanced accuracy is the minimum class-
+    balanced selective accuracy gate; callers can demand >= 0.99. If none qualifies,
+    fail closed (WAIT).
     """
     ys = [int(value) for value in outcomes]
     ps = [_probability(value, "probability_up") for value in probabilities_up]
@@ -363,11 +365,13 @@ def select_abstention_threshold(
         if len(recalls) != 2:
             continue
         balanced = sum(recalls) / 2.0
+        overall_accuracy = sum(predicted[i] == truth[i] for i in range(len(truth))) / len(truth)
         scored.append({
             "threshold": threshold,
             "selected_samples": len(selected),
             "coverage": len(selected) / len(ys),
             "balanced_accuracy": balanced,
+            "selective_accuracy": overall_accuracy,
         })
     eligible = [item for item in scored if item["balanced_accuracy"] >= minimum_balanced_accuracy]
     if not eligible:
@@ -380,5 +384,7 @@ def select_abstention_threshold(
         "enabled": True, "threshold": best["threshold"], "reason": "calibration_quality_gate_passed",
         "calibration_samples": len(ys), "selected_samples": best["selected_samples"],
         "coverage": best["coverage"], "balanced_accuracy": best["balanced_accuracy"],
+        "selective_accuracy": best["selective_accuracy"],
+        "minimum_balanced_accuracy": minimum_balanced_accuracy,
         "candidates": scored,
     }
