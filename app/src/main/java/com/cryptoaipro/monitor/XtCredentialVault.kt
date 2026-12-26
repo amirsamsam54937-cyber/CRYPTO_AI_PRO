@@ -179,8 +179,10 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                                 !XtLiveTradingEngine.canClearCredentials(context)) {
                                 error("تعویض کلید تا تعیین تکلیف تمام پوزیشن‌ها، سفارش‌ها و طرح‌های حفاظتی فعال XT مجاز نیست.")
                             }
-                            XtLiveTradingEngine.setEnabled(context, false)
+                            // Credential storage and authentication are strictly read-only.
+                            // Never arm LIVE/auto or start a background trading service as a side effect.
                             XtLiveTradingEngine.setAutoEnabled(context, false)
+                            XtLiveTradingEngine.setEnabled(context, false)
                             XtCredentialVault.save(context, appKey, secret)
                             appKey = ""
                             secret = ""
@@ -190,29 +192,9 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                             XtCredentialVault.markConnectionVerified(context, verified)
                             accountLine = "Wallet: ${String.format(java.util.Locale.US, "%.4f", account.walletBalanceUsdt)} USDT • Equity: ${String.format(java.util.Locale.US, "%.4f", account.equityUsdt)} USDT • Free margin: ${String.format(java.util.Locale.US, "%.4f", account.availableBalanceUsdt)} USDT"
                             check(verified) {
-                                "اتصال برقرار شد، اما مجوز Futures Trade یا امکان بازکردن پوزیشن فعال نیست؛ معامله واقعی مسلح نشد."
+                                "احراز هویت XT موفق بود، اما مجوز Futures Trade یا allowOpenPosition فعال نیست؛ LIVE و خودکار خاموش ماندند."
                             }
-                            XtLiveTradingEngine.setEnabled(context, true)
-                            XtLiveTradingEngine.setAutoEnabled(context, true)
-                            check(XtLiveTradingEngine.isAutoEnabled(context)) {
-                                "دروازه‌های LIVE و معامله‌گر خودکار اجازه فعال‌سازی ندادند."
-                            }
-                            try {
-                                val serviceIntent = Intent(context, HopeHunterMonitorService::class.java).apply {
-                                    action = HopeHunterMonitorService.ACTION_START
-                                }
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                    context.startForegroundService(serviceIntent)
-                                } else {
-                                    context.startService(serviceIntent)
-                                }
-                                onBackgroundStarted()
-                            } catch (error: Exception) {
-                                XtLiveTradingEngine.setAutoEnabled(context, false)
-                                XtLiveTradingEngine.setEnabled(context, false)
-                                throw error
-                            }
-                            status = "اتصال خصوصی XT و مجوزهای Futures تأیید شدند؛ LIVE و معامله‌گر خودکار فعال شد. ذخیره کلید هیچ سفارشی ارسال نکرد؛ ورود فقط پس از سیگنال واجد شرایط و عبور از تمام کنترل‌های ریسک انجام می‌شود."
+                            status = "اتصال خصوصی XT و مجوزهای Futures با موفقیت تأیید شدند. موجودی از حساب واقعی خوانده شد؛ LIVE و معامله‌گر خودکار خاموش هستند و هیچ سفارشی ارسال نشده است."
                         } catch (error: Exception) {
                             XtCredentialVault.markConnectionVerified(context, false)
                             XtLiveTradingEngine.setAutoEnabled(context, false)
@@ -226,7 +208,7 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                 },
                 enabled = !busy && appKey.isNotBlank() && secret.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "در حال اتصال و راه‌اندازی..." else "ذخیره کلید و راه‌اندازی خودکار TENAXIS") }
+            ) { Text(if (busy) "در حال ذخیره و بررسی اتصال..." else "ذخیره امن کلید و آزمایش اتصال خواندنی") }
             Button(
                 onClick = {
                     busy = true
@@ -347,7 +329,7 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                 modifier = Modifier.align(Alignment.End)
             ) { Text("پاک‌کردن کلیدهای ذخیره‌شده", color = gold, fontSize = 10.sp) }
             Text(
-                "با ذخیره کلید، TENAXIS ابتدا فقط account/info را می‌خواند؛ اگر مجوز Futures تأیید شود، LIVE و معامله‌گر خودکار را بدون تأیید دوم مسلح و سرویس پایش را اجرا می‌کند. ذخیره کلید به‌تنهایی سفارش نمی‌فرستد؛ هر ورود باید از فیلتر سیگنال، تازگی داده، موجودی، ریسک و حفاظت صرافی عبور کند.",
+                "ذخیره کلید یا آزمایش اتصال، LIVE و معامله‌گر خودکار را روشن نمی‌کند و سرویس سفارش‌گذاری را شروع نمی‌کند. فعال‌سازی LIVE یک اقدام جداگانه است؛ فعال‌سازی معامله‌گر خودکار نیز کنترل جداگانه دارد. مجوز برداشت را در پنل XT خاموش نگه دار.",
                 color = muted, fontSize = 9.sp, lineHeight = 14.sp
             )
         }
