@@ -36,3 +36,25 @@ def test_training_workflow_manifest_contract_matches_trainer():
         assert contract in trainer
     assert 'asset_map.get(symbol, {}).get("asset_class") != "crypto"' in trainer
     assert 'asset_map.get(symbol, {}).get("asset_class")=="crypto"' in workflow
+
+
+
+def test_tenaxis_apk_build_trains_fresh_bundle_instead_of_restoring_stale_artifact():
+    workflow = (ROOT / ".github/workflows/android-apk.yml").read_text()
+    trainer = (ROOT / "tools/train_wolf_ensemble.py").read_text()
+    runtime = (ROOT / "app/src/main/java/com/cryptoaipro/monitor/WolfPretrainedEnsemble.kt").read_text()
+
+    assert workflow.count("refs/heads/wolfblack-unified-brain-gen1") >= 5
+    restore_step = workflow.split("Restore verified XT-only neural bundle from completed training", 1)[1]
+    restore_step = restore_step.split("Install previously verified XT corpus and ten-model bundle", 1)[0]
+    assert "refs/heads/wolfblack-unified-brain-gen1" not in restore_step
+    assert "refs/heads/zoro-apex-unified-gen31" in restore_step
+
+    install_step = workflow.split("Install previously verified XT corpus and ten-model bundle", 1)[1]
+    install_step = install_step.split("Set up Python for XT-only historical data and model training", 1)[0]
+    assert "refs/heads/wolfblack-unified-brain-gen1" not in install_step
+
+    assert '"format":"amir-wolf-ensemble-v3"' in trainer
+    assert '"amir-wolf-ensemble-v3"' in runtime
+    assert '"amir-wolf-ensemble-v3"' in workflow
+    assert 'github.ref == \'refs/heads/wolfblack-unified-brain-gen1\'' in workflow
