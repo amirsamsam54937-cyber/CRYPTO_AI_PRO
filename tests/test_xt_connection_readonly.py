@@ -3,18 +3,33 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_saving_xt_credentials_never_arms_live_or_starts_trading_service():
+def test_verified_xt_connection_arms_user_requested_unattended_mode_only_after_permissions():
     source = (ROOT / "app/src/main/java/com/cryptoaipro/monitor/XtCredentialVault.kt").read_text()
     panel = source.split("internal fun XtApiCredentialPanel", 1)[1].split("/**", 1)[0]
     save_flow = panel.split("XtCredentialVault.save(context, appKey, secret)", 1)[1].split(
         "Button(", 1
     )[0]
     assert "accountSnapshot()" in save_flow
-    assert "markConnectionVerified" in save_flow
-    assert "XtLiveTradingEngine.setEnabled(context, true)" not in save_flow
-    assert "XtLiveTradingEngine.setAutoEnabled(context, true)" not in save_flow
-    assert "startForegroundService" not in save_flow
-    assert "startService" not in save_flow
+    assert "val verified = account.canTrade && account.canOpenPosition" in save_flow
+    assert save_flow.index("check(verified)") < save_flow.index(
+        "XtLiveTradingEngine.setEnabled(context, true)"
+    )
+    assert save_flow.index("check(verified)") < save_flow.index(
+        "XtLiveTradingEngine.setAutoEnabled(context, true)"
+    )
+    assert "XtLiveTradingEngine.isAutoEnabled(context)" in save_flow
+    assert "startForegroundService(serviceIntent)" in save_flow
+    assert "setAutoEnabled(context, false)" in save_flow
+    assert "setEnabled(context, false)" in save_flow
+
+
+def test_auto_mode_keeps_per_order_confirmation_out_of_background_scan():
+    engine = (ROOT / "app/src/main/java/com/cryptoaipro/monitor/XtLiveTradingEngine.kt").read_text()
+    scan = engine.split("suspend fun processScan", 1)[1]
+    assert "XtAutomaticTradingPolicy.mayRun" in scan
+    assert "prepareManual(context, candidate)" in scan
+    assert "executeManual(context, candidate, preview)" in scan
+    assert "last_auto_signal_key" in scan
 
 
 def test_xt_private_connection_uses_keystore_and_documented_futures_host():
