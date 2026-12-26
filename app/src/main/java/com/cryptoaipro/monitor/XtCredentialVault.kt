@@ -194,7 +194,29 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                             check(verified) {
                                 "احراز هویت XT موفق بود، اما مجوز Futures Trade یا allowOpenPosition فعال نیست؛ LIVE و خودکار خاموش ماندند."
                             }
-                            status = "اتصال خصوصی XT و مجوزهای Futures با موفقیت تأیید شدند. موجودی از حساب واقعی خوانده شد؛ LIVE و معامله‌گر خودکار خاموش هستند و هیچ سفارشی ارسال نشده است."
+                            // User explicitly requested unattended order execution after successful XT connection.
+                            // Arm only after authenticated account permissions are verified.
+                            XtLiveTradingEngine.setEnabled(context, true)
+                            XtLiveTradingEngine.setAutoEnabled(context, true)
+                            check(XtLiveTradingEngine.isAutoEnabled(context)) {
+                                "حساب وصل شد، اما دروازه‌های ریسک اجازه فعال‌سازی معامله‌گر خودکار را ندادند."
+                            }
+                            try {
+                                val serviceIntent = Intent(context, HopeHunterMonitorService::class.java).apply {
+                                    action = HopeHunterMonitorService.ACTION_START
+                                }
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                    context.startForegroundService(serviceIntent)
+                                } else {
+                                    context.startService(serviceIntent)
+                                }
+                                onBackgroundStarted()
+                            } catch (serviceError: Exception) {
+                                XtLiveTradingEngine.setAutoEnabled(context, false)
+                                XtLiveTradingEngine.setEnabled(context, false)
+                                throw serviceError
+                            }
+                            status = "اتصال خصوصی XT و مجوزهای Futures تأیید شدند؛ LIVE و معامله‌گر خودکار فعال شدند و سرویس پایش شروع شد. سفارش‌ها پس از عبور از کنترل‌های ریسک و فقط بر اساس فرصت‌های واجد شرایط ارسال می‌شوند."
                         } catch (error: Exception) {
                             XtCredentialVault.markConnectionVerified(context, false)
                             XtLiveTradingEngine.setAutoEnabled(context, false)
@@ -208,7 +230,7 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                 },
                 enabled = !busy && appKey.isNotBlank() && secret.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "در حال ذخیره و بررسی اتصال..." else "ذخیره امن کلید و آزمایش اتصال خواندنی") }
+            ) { Text(if (busy) "در حال اتصال و فعال‌سازی معامله‌گر..." else "اتصال XT و فعال‌سازی معامله‌گر خودکار") }
             Button(
                 onClick = {
                     busy = true
@@ -329,7 +351,7 @@ internal fun XtApiCredentialPanel(context: Context, onBackgroundStarted: () -> U
                 modifier = Modifier.align(Alignment.End)
             ) { Text("پاک‌کردن کلیدهای ذخیره‌شده", color = gold, fontSize = 10.sp) }
             Text(
-                "ذخیره کلید یا آزمایش اتصال، LIVE و معامله‌گر خودکار را روشن نمی‌کند و سرویس سفارش‌گذاری را شروع نمی‌کند. فعال‌سازی LIVE یک اقدام جداگانه است؛ فعال‌سازی معامله‌گر خودکار نیز کنترل جداگانه دارد. مجوز برداشت را در پنل XT خاموش نگه دار.",
+                "با تأیید اتصال، LIVE و معامله‌گر خودکار فعال می‌شوند و برای هر سفارش تأیید جداگانه نمی‌خواهند. برای توقف فوری، کلید توقف اضطراری را بزن. مجوز Withdrawal را در پنل XT خاموش نگه دار؛ این برنامه نمی‌تواند خاموش‌بودن برداشت را از API تشخیص دهد.",
                 color = muted, fontSize = 9.sp, lineHeight = 14.sp
             )
         }
