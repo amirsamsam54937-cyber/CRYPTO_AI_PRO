@@ -6,7 +6,7 @@ on:
     - cron: "17 4 * * *"
   push:
     branches:
-      - release/hope-hunter-2.64-enhanced-signals
+      - wolfblack-unified-brain-gen1
     paths:
       - "tools/**"
       - ".github/workflows/wolf-deep-learning.yml"
@@ -15,7 +15,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: wolf-deep-learning-refresh-v2-${{ github.ref }}
+  group: wolf-deep-learning-refresh-v2-wolfblack-unified-brain-gen1
   cancel-in-progress: true
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
       - name: Checkout current branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: wolfblack-unified-brain-gen1
           fetch-depth: 0
 
       - name: Set up Python
@@ -52,13 +52,22 @@ jobs:
           root=pathlib.Path("app/src/main/assets")
           m=json.loads((root/"wolf_corpus_manifest.json").read_text())
           assert m["status"]=="verified_real_exchange_data"
-          assert m["data_source_policy"]=="XT_USDT_M_ONLY"
+          assert m["data_source_policy"]=="XT_USDT_M_CRYPTO_ONLY"
+          assert m["asset_class_policy"]=="XT_SPOT_CRYPTO_AND_COINGECKO_IDENTITY_MATCH"
+          assert m["crypto_only_verified"] is True
+          assert m["crypto_asset_registry_source"]=="COINGECKO_PUBLIC_COINS_LIST"
+          assert len(m["crypto_asset_registry_sha256"])==64
+          asset_map=m["asset_classification"]
+          assert asset_map and all(v.get("asset_class")=="crypto" for v in asset_map.values())
           assert m["source_exchanges"]==["XT"]
           assert m["rows"]>=898_920 and m["synthetic_rows"]==0
           with (root/"market_seed.csv").open(newline="") as f:
               rows=0
               for row in csv.DictReader(f):
                   assert row["exchange"].upper()=="XT"
+                  assert row["timeframe"]=="1h"
+                  symbol=row["symbol"].upper()
+                  assert asset_map.get(symbol, {}).get("asset_class")=="crypto", symbol
                   rows+=1
           assert rows==m["rows"], (rows,m["rows"])
           print(f"Verified {rows:,} real XT USDT-M candles; zero synthetic rows")
@@ -116,16 +125,16 @@ jobs:
             git commit -m "chore(ai): add verified XT corpus and refreshed ten-model ensemble"
             # A concurrent APK/workflow commit may advance the branch during training.
             # Rebase the generated bundle onto the latest branch before publishing.
-            git fetch origin "${GITHUB_REF_NAME}"
-            git rebase "origin/${GITHUB_REF_NAME}"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git fetch origin "wolfblack-unified-brain-gen1"
+            git rebase "origin/wolfblack-unified-brain-gen1"
+            git push origin "HEAD:wolfblack-unified-brain-gen1"
           fi
 
       - name: Upload training report and diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: HOPE-HUNTER-2.64.0-training-report
+          name: TENAXIS-wolfblack-training-report
           path: |
             app/src/main/assets/wolf_model_training_report.json
             app/src/main/assets/wolf_corpus_manifest.json
