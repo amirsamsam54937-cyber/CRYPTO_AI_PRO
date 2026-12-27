@@ -33,16 +33,16 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.max
 import kotlin.math.min
 
-private val HGold = Color(0xFFD5DCE5)
-private val HGoldBright = Color(0xFFF4F6FA)
+private val HGold = Color(0xFFFFC83D)
+private val HGoldBright = Color(0xFFFFE6A3)
 private val HInk = Color(0xFF050606)
 private val HPanel = Color(0xFF101211)
 private val HPanel2 = Color(0xFF171A18)
 private val HMint = Color(0xFF25D978)
 private val HRed = Color(0xFFFF5361)
 private val HMuted = Color(0xFFB8B0A0)
-private val HBlue = Color(0xFFFF5361)
-private val HPurple = Color(0xFFC7CDD4)
+private val HBlue = Color(0xFF67C8FF)
+private val HPurple = Color(0xFFC5A0FF)
 
 @Composable
 fun HopeCommanderBrain(modifier: Modifier = Modifier) {
@@ -133,8 +133,8 @@ internal fun HopeCommanderScreen(
                 }
                 Spacer(Modifier.width(9.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                    Text("ZORO", color = HGoldBright, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
-                    Text("مرکز هوشمند تحلیل و سیگنال بازار", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("HOPE HUNTER", color = HGoldBright, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.1.sp)
+                    Text("AI TRADING SYSTEM  •  تحلیل زنده بازار", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "تنظیمات", tint = HGold) }
                 Icon(Icons.Outlined.Notifications, contentDescription = "اعلان‌ها", tint = HGoldBright, modifier = Modifier.padding(8.dp))
@@ -142,6 +142,97 @@ internal fun HopeCommanderScreen(
         }
         item {
             XtLivePositionsPanel(context)
+        }
+        item {
+            HPanelCard(Modifier.fillMaxWidth(), "نمودار زنده • ${best?.symbol ?: "بازار"}") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(best?.symbol ?: "در انتظار نماد", color = HGoldBright, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Text(best?.let { "$" + fmt(it.price) + "  •  " + String.format(java.util.Locale.US, "%+.2f%%", it.change) } ?: "پس از دریافت داده نمایش داده می‌شود",
+                            color = if ((best?.change ?: 0.0) >= 0) HMint else HRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Surface(color = Color(0xFF092315), shape = RoundedCornerShape(30.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, HMint.copy(alpha = .7f))) {
+                        Text(if (isLoading) "در حال بروزرسانی" else if (best != null) "● LIVE DATA" else "● WAITING",
+                            color = HMint, fontSize = 9.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("1m", "5m", "15m", "1h", "4h", "1D").forEach { frame ->
+                        Surface(color = if (best?.timeframeCoverage?.contains(frame) == true) Color(0xFF49330B) else Color(0xFF101210),
+                            shape = RoundedCornerShape(7.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (best?.timeframeCoverage?.contains(frame) == true) HGold else Color(0xFF343833))) {
+                            Text(frame, color = if (best?.timeframeCoverage?.contains(frame) == true) HGoldBright else HMuted,
+                                fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                        }
+                    }
+                }
+                if (best != null) CommanderCandlestickChart(best)
+                else Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
+                    Text("در انتظار کندل‌های واقعی بازار", color = HMuted, fontSize = 11.sp)
+                }
+                best?.let { signal ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        PriceTag("ENTRY", signal.entry, HGold, Modifier.weight(1f))
+                        PriceTag("SL", signal.stop, HRed, Modifier.weight(1f))
+                        PriceTag("TP1", signal.tp1, HMint, Modifier.weight(1f))
+                        PriceTag("TP2", signal.tp2, HMint, Modifier.weight(1f))
+                        PriceTag("TP3", signal.tp3, HMint, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HPanelCard(Modifier.weight(1f), "LONG") {
+                    Text(if (best?.direction == "LONG_BIAS") "↗ فعال" else "— بدون تأیید",
+                        color = if (best?.direction == "LONG_BIAS") HMint else HMuted, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    Text(if (best?.direction == "LONG_BIAS") "${best.confidence}% اعتماد" else "سیگنال خرید معتبر نیست",
+                        color = Color.White, fontSize = 10.sp)
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF183629), RoundedCornerShape(5.dp))) {
+                        Box(Modifier.fillMaxWidth(if (best?.direction == "LONG_BIAS") (best.confidence / 100f).coerceIn(0f,1f) else 0f)
+                            .fillMaxHeight().background(HMint, RoundedCornerShape(5.dp)))
+                    }
+                }
+                HPanelCard(Modifier.weight(1f), "SHORT") {
+                    Text(if (best?.direction == "SHORT_BIAS") "↘ فعال" else "— بدون تأیید",
+                        color = if (best?.direction == "SHORT_BIAS") HRed else HMuted, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                    Text(if (best?.direction == "SHORT_BIAS") "${best.confidence}% اعتماد" else "سیگنال فروش معتبر نیست",
+                        color = Color.White, fontSize = 10.sp)
+                    Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF3A1D20), RoundedCornerShape(5.dp))) {
+                        Box(Modifier.fillMaxWidth(if (best?.direction == "SHORT_BIAS") (best.confidence / 100f).coerceIn(0f,1f) else 0f)
+                            .fillMaxHeight().background(HRed, RoundedCornerShape(5.dp)))
+                    }
+                }
+                HPanelCard(Modifier.weight(.85f), "اعتماد") {
+                    ScoreRing(best?.confidence ?: 0, "کیفیت")
+                }
+            }
+        }
+        item {
+            HPanelCard(Modifier.fillMaxWidth(), "سطوح معامله و مدیریت ریسک") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricTile("ورود", best?.let { fmt(it.entry) } ?: "—", HGold, Modifier.weight(1f))
+                    MetricTile("حد ضرر", best?.let { fmt(it.stop) } ?: "—", HRed, Modifier.weight(1f))
+                    MetricTile("اهرم پیشنهادی", best?.let { "${it.leverage}x" } ?: "—", HGoldBright, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MetricTile("هدف اول", best?.let { fmt(it.tp1) } ?: "—", HMint, Modifier.weight(1f))
+                    MetricTile("هدف دوم", best?.let { fmt(it.tp2) } ?: "—", HMint, Modifier.weight(1f))
+                    MetricTile("هدف سوم", best?.let { fmt(it.tp3) } ?: "—", HMint, Modifier.weight(1f))
+                }
+            }
+        }
+        item {
+            HPanelCard(Modifier.fillMaxWidth(), "تحلیل چندتایم‌فریمی") {
+                Text(best?.timeframeCoverage ?: "تایم‌فریم‌های بررسی‌شده پس از اسکن نمایش داده می‌شوند",
+                    color = HGoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                StatusLine("جهت تکنیکال", best?.technicalDirection?.let { sideFa(it) } ?: "در انتظار داده", best != null)
+                StatusLine("نظر شبکه عصبی", best?.neuralDirection?.let { sideFa(it) + " • ${best.neuralScore}%" } ?: "در انتظار داده", neuralActive)
+                StatusLine("اجماع تحلیل", agreement?.let { "$it%" } ?: "ناموجود", agreement != null)
+                Text(best?.tradeTimeframe?.let { "تایم‌فریم پیشنهادی: $it" } ?: "تایم‌فریم پیشنهادی: —",
+                    color = HMuted, fontSize = 9.sp)
+            }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -249,30 +340,6 @@ internal fun HopeCommanderScreen(
                     Text("R:R " + (rr?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"),
                         color = HGold, fontSize = 10.sp)
                     Text(best?.signalTier ?: "بدون رتبه", color = HMuted, fontSize = 8.sp)
-                }
-            }
-        }
-        item {
-            HPanelCard(Modifier.fillMaxWidth(), "نمودار تحلیل حرفه‌ای") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(best?.symbol ?: "در انتظار نماد", color = HGold, fontSize = 13.sp, fontWeight = FontWeight.Black)
-                        Text(best?.timeframeCoverage ?: "دادهٔ چندتایم‌فریمی پس از اسکن نمایش داده می‌شود", color = HMuted, fontSize = 8.sp)
-                    }
-                    TextButton(onClick = onOpenChart) { Text("ابزارهای کامل چارت ←", color = HGold, fontSize = 9.sp) }
-                }
-                if (best != null) CommanderCandlestickChart(best)
-                else Box(Modifier.fillMaxWidth().height(145.dp), contentAlignment = Alignment.Center) {
-                    Text("پس از دریافت کندل‌های واقعی، نمودار اینجا نمایش داده می‌شود", color = HMuted, fontSize = 10.sp)
-                }
-                best?.let {
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        PriceTag("ENTRY", it.entry, HGold, Modifier.weight(1f))
-                        PriceTag("SL", it.stop, HRed, Modifier.weight(1f))
-                        PriceTag("TP1", it.tp1, HMint, Modifier.weight(1f))
-                        PriceTag("TP2", it.tp2, HMint, Modifier.weight(1f))
-                        PriceTag("TP3", it.tp3, HMint, Modifier.weight(1f))
-                    }
                 }
             }
         }
@@ -418,7 +485,7 @@ private fun CommanderCandlestickChart(signal: MarketSignal) {
             val bodyBottom = max(y(c[0]),y(c[3]))
             drawRect(color, Offset(x-step*.29f,bodyTop), androidx.compose.ui.geometry.Size(max(1.dp.toPx(),step*.58f), max(1.dp.toPx(),bodyBottom-bodyTop)))
         }
-        val lineLevels = listOf(signal.entry to HGold, signal.stop to HRed, signal.tp1 to HMint)
+        val lineLevels = listOf(signal.entry to HGold, signal.stop to HRed, signal.tp1 to HMint, signal.tp2 to HMint, signal.tp3 to HMint)
         lineLevels.forEach { (price,color) ->
             if (price.isFinite() && price in low..high) {
                 val yy = y(price)
