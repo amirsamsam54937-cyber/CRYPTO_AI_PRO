@@ -187,10 +187,10 @@ internal fun HopeCommanderScreen(
                 HPanelCard(Modifier.weight(1f), "LONG") {
                     Text(if (best?.direction == "LONG_BIAS") "↗ فعال" else "— بدون تأیید",
                         color = if (best?.direction == "LONG_BIAS") HMint else HMuted, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                    Text(if (best?.direction == "LONG_BIAS") "${best.confidence}% اعتماد" else "سیگنال خرید معتبر نیست",
+                    Text(if (best?.direction == "LONG_BIAS") "${best?.confidence ?: 0}% اعتماد" else "سیگنال خرید معتبر نیست",
                         color = Color.White, fontSize = 10.sp)
                     Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF183629), RoundedCornerShape(5.dp))) {
-                        Box(Modifier.fillMaxWidth(if (best?.direction == "LONG_BIAS") (best.confidence / 100f).coerceIn(0f,1f) else 0f)
+                        Box(Modifier.fillMaxWidth(if (best?.direction == "LONG_BIAS") ((best?.confidence ?: 0) / 100f).coerceIn(0f,1f) else 0f)
                             .fillMaxHeight().background(HMint, RoundedCornerShape(5.dp)))
                     }
                 }
@@ -204,8 +204,8 @@ internal fun HopeCommanderScreen(
                             .fillMaxHeight().background(HRed, RoundedCornerShape(5.dp)))
                     }
                 }
-                HPanelCard(Modifier.weight(.85f), "اعتماد") {
-                    ScoreRing(best?.confidence ?: 0, "کیفیت")
+                HPanelCard(Modifier.weight(.85f), "اعتماد سیگنال") {
+                    ScoreRing(best?.confidence ?: 0, "اعتماد")
                 }
             }
         }
@@ -228,7 +228,7 @@ internal fun HopeCommanderScreen(
                 Text(best?.timeframeCoverage ?: "تایم‌فریم‌های بررسی‌شده پس از اسکن نمایش داده می‌شوند",
                     color = HGoldBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 StatusLine("جهت تکنیکال", best?.technicalDirection?.let { sideFa(it) } ?: "در انتظار داده", best != null)
-                StatusLine("نظر شبکه عصبی", best?.neuralDirection?.let { sideFa(it) + " • ${best.neuralScore}%" } ?: "در انتظار داده", neuralActive)
+                StatusLine("نظر شبکه عصبی", best?.let { sideFa(it.neuralDirection) + " • ${it.neuralScore}%" } ?: "در انتظار داده", neuralActive)
                 StatusLine("اجماع تحلیل", agreement?.let { "$it%" } ?: "ناموجود", agreement != null)
                 Text(best?.tradeTimeframe?.let { "تایم‌فریم پیشنهادی: $it" } ?: "تایم‌فریم پیشنهادی: —",
                     color = HMuted, fontSize = 9.sp)
